@@ -10,6 +10,8 @@ In the full view, the image fits inside a padded dot-grid card at its original a
 
 Quit the previous build and move its app bundle out of Applications. Move `Peeklo.app` into Applications and open it from there. Grant Screen Recording access when macOS prompts you.
 
+Releases that aren't notarized are blocked the first time you open them. Click **Done**, open **System Settings → Privacy & Security**, and click **Open Anyway** next to Peeklo.
+
 ## Capture
 
 On first launch, Peeklo opens a dedicated setup window. The guide walks through screen access and the capture shortcut. The gallery opens after you complete or skip setup. Open **Settings → Capture Setup** to revisit the guide.
@@ -101,3 +103,5 @@ GitHub Pages serves the landing page from `main` → `/docs`. The site's release
 On your Mac, clone the repo and check out the exact commit you intend to release. Run the notarized build above, check the ZIP on a clean Mac account, and publish that ZIP from the same commit. Use the version in `Info.plist` for the tag and include the SHA-256 checksum printed by the build script in the release notes.
 
 Once the release is public, add `<meta name="peeklo-download" content="RELEASE_ASSET_URL">` in `docs/index.html`, using the direct GitHub release asset URL. Push the page update to `main` to switch the site button to the download.
+
+Without a paid Apple Developer Program membership, leave both variables unset and package the ad-hoc signed app yourself with `ditto -c -k --sequesterRsrc --keepParent dist/Peeklo.app Peeklo-VERSION-macOS-Apple-silicon.zip`. Gatekeeper rejects that build, so include the **Open Anyway** steps from [Install or update](#install-or-update) in the release notes.

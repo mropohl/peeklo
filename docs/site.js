@@ -43,6 +43,7 @@ if (/^[a-z\d-]+\/[a-z\d._-]+$/i.test(repository)) {
     const link = document.querySelector('[data-github="releases"]');
     link.href = download;
     link.firstChild.textContent = "Download for Mac ";
-    document.querySelector(".release-note").hidden = true;
+    document.querySelector(".release-note").textContent =
+      "On first launch, macOS can block Peeklo. Open System Settings → Privacy & Security and click Open Anyway.";
   }
 }
