@@ -41,7 +41,7 @@ enum CaptureThumbnailSmoke {
             try require(visiblePanel == nil, "The new capture should stay hidden until capture ends")
             thumbnails.setHidden(false)
             if index == ids.count - 1 {
-                guard let badge = cards.last?.subviews.first?.subviews.first else {
+                guard let badge = cards.last?.subviews.first?.subviews.first(where: { $0 is PeekloAvatarView }) else {
                     throw Failure("Missing thumbnail avatar")
                 }
                 try verifyRenderedBlink(badge)
@@ -58,7 +58,7 @@ enum CaptureThumbnailSmoke {
         try require(app.keyWindow === window, "Showing the thumbnail changed focus")
         for card in cards {
             guard let preview = card.subviews.first as? NSButton,
-                  let badge = preview.subviews.first,
+                  let badge = preview.subviews.first(where: { $0 is PeekloAvatarView }),
                   let close = card.subviews.last as? NSButton else {
                 throw Failure("Missing thumbnail avatar or controls")
             }
