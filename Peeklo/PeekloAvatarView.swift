@@ -51,7 +51,7 @@ final class PeekloAvatarView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         background.draw(in: bounds, from: .zero, operation: .sourceOver, fraction: 1)
-        NSColor(srgbRed: 0.12, green: 0.08, blue: 0.07, alpha: 1).setFill()
+        NSColor(srgbRed: 0.99, green: 0.97, blue: 0.92, alpha: 1).setFill()
         let positions: [(x: CGFloat, height: CGFloat)] = [(0.368, 0.253), (0.523, 0.239)]
         let width = bounds.width * 0.108
         for position in positions {

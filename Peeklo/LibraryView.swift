@@ -81,8 +81,6 @@ struct GalleryView: View {
                 library.showSettings = false
             }
         }
-        .accentColor(Color(nsColor: WindowSurfaces.accent))
-        .tint(Color(nsColor: WindowSurfaces.accent))
         .alert("Peeklo", isPresented: Binding(get: { library.notice != nil }, set: { if !$0 { library.notice = nil } })) {
             Button("OK") { library.notice = nil }
         } message: { Text(library.notice ?? "") }

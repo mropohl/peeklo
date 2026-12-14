@@ -68,8 +68,6 @@ struct CaptureSetupView: View {
             }
         }
         .buttonStyle(.glass)
-        .accentColor(Color(nsColor: WindowSurfaces.accent))
-        .tint(Color(nsColor: WindowSurfaces.accent))
         .padding(28)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color(nsColor: WindowSurfaces.canvas))
