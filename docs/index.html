@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Capture, organize, and edit your screenshots with Peeklo, a free native Mac app. Your screenshot library stays on your Mac.">
+  <meta name="peeklo-repository" content="mropohl/peeklo">
+  <meta name="theme-color" content="#faf9fc">
+  <title>Peeklo — A home for your screenshots</title>
+  <link rel="icon" href="assets/peeklo.png" type="image/png">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="site.js"></script>
+</head>
+<body>
+  <header class="site-header shell">
+    <a href="./" class="brand"><img src="assets/peeklo.png" width="34" height="34" alt="">Peeklo</a>
+    <nav aria-label="Main navigation">
+      <a class="nav-feature" href="#features">Features</a>
+      <a class="nav-download" href="#download">Get Peeklo <span class="link-arrow link-arrow-down" aria-hidden="true"></span></a>
+    </nav>
+  </header>
+  <main>
+    <section class="hero shell" aria-labelledby="headline">
+      <h1 id="headline">A home for your <span>screenshots.</span></h1>
+      <p class="intro">Capture what’s on your Mac, find it later, and make it ready to share. Your screenshot library stays on your Mac.</p>
+      <div class="hero-actions">
+        <a class="button" href="#download">Get Peeklo <span class="link-arrow link-arrow-down" aria-hidden="true"></span></a>
+        <span class="compatibility">Free for Mac <span aria-hidden="true">·</span> macOS 26+</span>
+      </div>
+      <figure class="demo">
+        <div class="stage">
+          <div class="app-window">
+            <div class="titlebar" aria-hidden="true"><span></span><span></span><span></span></div>
+            <div class="gallery demo-panel" data-panel="gallery" id="demo-gallery" role="tabpanel" aria-labelledby="tab-gallery" tabindex="0">
+              <span class="sr-only">Peeklo’s gallery has a horizontal row of folders and a grid of recent screenshots.</span>
+              <div class="app-toolbar" aria-hidden="true">
+                <strong><img src="assets/peeklo.png" alt=""> Peeklo</strong>
+                <div class="window-tools"><span class="app-tool"><i class="mini-folder"></i></span><span class="app-tool">···</span><span class="app-search"><i></i> Search</span></div>
+              </div>
+              <div class="gallery-content" aria-hidden="true">
+                <h2>Folders</h2>
+                <div class="folder-list">
+                  <div><i class="folder-icon"></i><strong>Design</strong><small>8 screenshots</small></div>
+                  <div><i class="folder-icon"></i><strong>Reference</strong><small>12 screenshots</small></div>
+                  <div><i class="folder-icon"></i><strong>Work</strong><small>5 screenshots</small></div>
+                </div>
+                <h2>Most Recent</h2>
+                <div class="shots">
+                  <div class="thumb dashboard"><div class="thumb-ui"><b>Overview</b><span>Weekly activity</span><div class="bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div></div>
+                  <div class="thumb poster"><div><small>FIELD NOTES</small><strong>Color<br>in motion.</strong></div></div>
+                  <div class="thumb notes"><div class="thumb-ui"><b>Release notes</b><span class="line"></span><span class="line"></span><span class="line"></span><span class="line short"></span></div></div>
+                  <div class="thumb layout-thumb"><div></div><div></div><div></div></div>
+                </div>
+              </div>
+            </div>
+            <div class="edit demo-panel" data-panel="markup" id="demo-markup" role="tabpanel" aria-labelledby="tab-markup" tabindex="0" hidden>
+              <span class="sr-only">Markup shows an arrow and a label drawn over a screenshot on a lavender background.</span>
+              <div class="app-toolbar" aria-hidden="true"><strong><span class="app-back">‹</span> Weekly activity</strong><div class="window-tools"><span class="app-action">Copy</span><span class="app-action">Save…</span></div></div>
+              <div class="editor" aria-hidden="true">
+                <div class="workbench">
+                  <div class="edited-shot marked">
+                    <div class="report"><small>ANALYTICS</small><b>Weekly activity</b><div class="bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+                    <span class="arrow-note">Friday peak</span><span class="red-arrow"></span>
+                  </div>
+                </div>
+                <aside class="inspector">
+                  <div class="inspector-tabs"><span>Details</span><b>Markup</b><span>Layout</span></div>
+                  <div class="inspector-card"><b>Markup</b><div>Tool <span>Arrow ⌄</span></div><div>Undo Last Mark</div></div>
+                </aside>
+              </div>
+            </div>
+            <div class="edit demo-panel" data-panel="layout" id="demo-layout" role="tabpanel" aria-labelledby="tab-layout" tabindex="0" hidden>
+              <span class="sr-only">Layout places two screenshots on a lavender background, with appearance controls to the right.</span>
+              <div class="app-toolbar" aria-hidden="true"><strong><span class="app-back">‹</span> Design review</strong><div class="window-tools"><span class="app-action">Copy</span><span class="app-action">Save…</span></div></div>
+              <div class="editor" aria-hidden="true">
+                <div class="workbench">
+                  <div class="edited-shot arrangement">
+                    <div class="report"><small>ANALYTICS</small><b>Weekly activity</b><div class="bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+                    <div class="report mini-report"><small>NOTES</small><b>Design review</b><span class="line"></span><span class="line"></span><span class="line short"></span></div>
+                  </div>
+                </div>
+                <aside class="inspector">
+                  <div class="inspector-tabs"><span>Details</span><span>Markup</span><b>Layout</b></div>
+                  <div class="inspector-card"><b>Appearance</b><div>Padding <span>40</span></div><i class="track"></i><div>Corner Radius <span>12</span></div><i class="track short"></i><div>Shadow Strength <span>40%</span></div><i class="track"></i></div>
+                </aside>
+              </div>
+            </div>
+          </div>
+        </div>
+        <figcaption class="demo-caption">
+          <div class="demo-tabs" role="tablist" aria-label="Peeklo preview">
+            <button type="button" id="tab-gallery" role="tab" data-demo="gallery" aria-selected="true" aria-controls="demo-gallery">Gallery</button>
+            <button type="button" id="tab-markup" role="tab" data-demo="markup" aria-selected="false" aria-controls="demo-markup" tabindex="-1">Markup</button>
+            <button type="button" id="tab-layout" role="tab" data-demo="layout" aria-selected="false" aria-controls="demo-layout" tabindex="-1">Layout</button>
+          </div>
+        </figcaption>
+      </figure>
+    </section>
+
+    <section class="features shell" id="features" aria-labelledby="features-title">
+      <h2 id="features-title">From capture to share.</h2>
+      <div class="feature-grid">
+        <article>
+          <div class="feature-symbol" aria-hidden="true"><i class="symbol-capture"></i></div>
+          <h3>Capture in one shortcut</h3>
+          <p>Select a region with <kbd>⌥⌘⇧4</kbd>. New captures stack in the corner and save to your gallery.</p>
+        </article>
+        <article>
+          <div class="feature-symbol" aria-hidden="true"><i class="symbol-folder"></i></div>
+          <h3>Find it again</h3>
+          <p>Drag shots together to create a folder. Search by name, folder, or text recognized on your Mac.</p>
+        </article>
+        <article>
+          <div class="feature-symbol" aria-hidden="true"><i class="symbol-edit"></i></div>
+          <h3>Edit and export</h3>
+          <p>Add arrows, labels, or manual redactions. Arrange several shots on a background and export one PNG.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="download shell" id="download" aria-labelledby="download-title">
+      <div class="download-panel">
+        <img class="download-icon" src="assets/peeklo.png" width="56" height="56" alt="">
+        <h2 id="download-title">Get Peeklo for Mac.</h2>
+        <p>Free for Apple silicon Macs running macOS 26 or later.</p>
+        <a class="button" href="https://github.com/" data-github="releases" hidden>View releases <span class="link-arrow" aria-hidden="true"></span></a>
+        <p class="release-note">The public download will be available after the Mac build is signed and notarized.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer shell">
+    <a href="./" class="brand"><img src="assets/peeklo.png" width="26" height="26" alt="">Peeklo</a>
+    <a href="https://github.com/" data-github="source" hidden>Source on GitHub <span class="link-arrow" aria-hidden="true"></span></a>
+  </footer>
+</body>
+</html>
