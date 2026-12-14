@@ -2,9 +2,9 @@ import Foundation
 
 struct LayoutAppearance: Codable, Equatable, Sendable {
     struct BackgroundColor: Codable, Equatable, Sendable {
-        var red: Double = 0.94
-        var green: Double = 0.93
-        var blue: Double = 0.97
+        var red: Double = 1
+        var green: Double = 0.94
+        var blue: Double = 0.86
         var opacity: Double = 1
     }
 

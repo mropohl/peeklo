@@ -26,7 +26,7 @@ struct CaptureSetupView: View {
                     .frame(width: 48, height: 48)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Set Up Peeklo").font(.title2.weight(.semibold))
+                    Text("Set Up Peeklo").peekloTitle(size: 22)
                     Text("Step \(step.rawValue + 1) of \(CaptureSetupStep.allCases.count)")
                         .font(.callout)
                         .foregroundStyle(.secondary)
@@ -40,7 +40,7 @@ struct CaptureSetupView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     Text(title)
-                        .font(.system(size: 27, weight: .semibold))
+                        .peekloTitle(size: 27)
                         .accessibilityAddTraits(.isHeader)
                     switch step {
                     case .screenAccess: permissions
@@ -68,6 +68,8 @@ struct CaptureSetupView: View {
             }
         }
         .buttonStyle(.glass)
+        .accentColor(Color(nsColor: WindowSurfaces.accent))
+        .tint(Color(nsColor: WindowSurfaces.accent))
         .padding(28)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color(nsColor: WindowSurfaces.canvas))

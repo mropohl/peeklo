@@ -20,7 +20,7 @@ struct ExtractReview: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 13) {
             HStack {
-                Text("Extract Text").font(.title2.weight(.semibold))
+                Text("Extract Text").peekloTitle(size: 22)
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
             }

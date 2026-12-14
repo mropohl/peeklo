@@ -427,7 +427,7 @@ struct ScreenshotDetailToolbar<Actions: View>: View {
                         .disabled(backDisabled)
                 }
                 Text(title)
-                    .font(.system(size: WindowToolbarLayout.titleSize, weight: .semibold))
+                    .peekloTitle()
                     .lineLimit(1)
                     .accessibilityAddTraits(.isHeader)
             }
@@ -509,7 +509,7 @@ struct ScreenshotInspectorCard<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+            Text(title).peekloTitle(size: 14).accessibilityAddTraits(.isHeader)
             content()
         }
         .padding(12)
@@ -602,7 +602,7 @@ private struct EmailReview: View {
                     }
                 }
             } else {
-                Text("Email draft").font(.headline)
+                Text("Email draft").peekloTitle(size: 22)
                 if let email = gmail.accountEmail { Text(email).font(.caption).foregroundStyle(.secondary) }
                 TextField("To (optional)", text: $recipient).textFieldStyle(.roundedBorder).disabled(gmail.saving)
                 TextField("Subject", text: $subject).textFieldStyle(.roundedBorder).disabled(gmail.saving)
@@ -662,7 +662,7 @@ private struct EventReview: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Add to Calendar").font(.headline)
+            Text("Add to Calendar").peekloTitle(size: 22)
             TextField("Event title", text: $title).textFieldStyle(.roundedBorder)
             TextField("Location", text: $location).textFieldStyle(.roundedBorder)
             DatePicker("Starts", selection: $start)

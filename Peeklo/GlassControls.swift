@@ -1,5 +1,12 @@
 import SwiftUI
 
+extension View {
+    func peekloTitle(size: CGFloat = WindowToolbarLayout.titleSize) -> some View {
+        font(.system(size: size, weight: .bold, design: .default))
+            .tracking(-size * 0.02)
+    }
+}
+
 struct WindowToolbar<Leading: View, Actions: View>: View {
     let inset: CGFloat
     @ViewBuilder let leading: () -> Leading

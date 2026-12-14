@@ -14,7 +14,7 @@ struct BugReview: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Bug Report").font(.title2.weight(.semibold))
+                Text("Bug Report").peekloTitle(size: 22)
                 Spacer()
                 Button("Done") {
                     if library.saveBugDraft(draft, for: shot.id) { dismiss() }
@@ -88,7 +88,7 @@ struct ReminderReview: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Remind Me").font(.title2.weight(.semibold))
+            Text("Remind Me").peekloTitle(size: 22)
             TextField("Reminder title", text: $title).textFieldStyle(.roundedBorder).disabled(saving)
             Toggle("Set a time", isOn: $scheduled).disabled(saving)
             if scheduled { DatePicker("Remind me at", selection: $due).disabled(saving) }

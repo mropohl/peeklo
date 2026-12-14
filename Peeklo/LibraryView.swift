@@ -81,6 +81,8 @@ struct GalleryView: View {
                 library.showSettings = false
             }
         }
+        .accentColor(Color(nsColor: WindowSurfaces.accent))
+        .tint(Color(nsColor: WindowSurfaces.accent))
         .alert("Peeklo", isPresented: Binding(get: { library.notice != nil }, set: { if !$0 { library.notice = nil } })) {
             Button("OK") { library.notice = nil }
         } message: { Text(library.notice ?? "") }
@@ -209,7 +211,7 @@ struct GalleryView: View {
 
     private func sectionTitle(_ text: String, inset: CGFloat) -> some View {
         Text(text)
-            .font(.headline)
+            .peekloTitle(size: 15)
             .accessibilityAddTraits(.isHeader)
             .padding(.horizontal, inset)
     }
@@ -306,7 +308,7 @@ struct GalleryView: View {
         let title = filtering ? "No Matching Screenshots" : (library.category == nil ? "No Screenshots Yet" : "This Folder Is Empty")
         return VStack(spacing: 14) {
             Text(title)
-                .font(.title2.weight(.semibold))
+                .peekloTitle(size: 22)
                 .accessibilityAddTraits(.isHeader)
             if filtering {
                 Button("Clear Filters") {
@@ -346,7 +348,7 @@ struct GalleryView: View {
                             .accessibilityHidden(true)
                     }
                     Text(selected.isEmpty ? library.tag.map { "Tag: \($0)" } ?? "Peeklo" : "\(selected.count) Selected")
-                        .font(.system(size: WindowToolbarLayout.titleSize, weight: .semibold))
+                        .peekloTitle()
                         .lineLimit(1)
                         .accessibilityAddTraits(.isHeader)
                 }
@@ -445,7 +447,7 @@ struct GalleryView: View {
                 .accessibilityHint("Edit the folder name")
             }
         }
-        .font(.system(size: WindowToolbarLayout.titleSize, weight: .semibold))
+        .peekloTitle()
     }
 
     private func beginFolderRename(_ folder: String) {
@@ -697,7 +699,7 @@ private struct SetupView: View {
         VStack(alignment: .leading, spacing: 19) {
             HStack(spacing: 11) {
                 Image(systemName: "viewfinder").font(.system(size: 25, weight: .medium)).foregroundStyle(.secondary)
-                Text("Peeklo settings").font(.system(size: 24, weight: .semibold, design: .rounded))
+                Text("Peeklo settings").peekloTitle()
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.glass)
             }
