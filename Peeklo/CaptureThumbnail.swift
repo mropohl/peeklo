@@ -16,6 +16,8 @@ final class CaptureThumbnails {
     private var screen: NSScreen?
     private var hidden = false
 
+    var windowNumber: Int? { panel.map(\.windowNumber).flatMap { $0 > 0 ? $0 : nil } }
+
     init(avatar: NSImage? = nil) {
         self.avatar = avatar ?? NSImage(named: "PeekloAvatar")
     }
