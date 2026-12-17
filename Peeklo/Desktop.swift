@@ -361,12 +361,14 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWi
     @objc func capture() {
         guard setupWindow == nil, !isCapturing else { return }
         isCapturing = true
+        let thumbnailWindow = captureThumbnails.windowNumber
         captureThumbnails.setHidden(true)
         Task {
             let snapshots: [RegionCapture.DisplaySnapshot]
             do {
                 // Snapshot before showing the selector to preserve transient UI under the pointer.
-                snapshots = try await CaptureAccess.snapshotDisplays()
+                // orderOut races the snapshot, so the thumbnail stack is also excluded from it.
+                snapshots = try await CaptureAccess.snapshotDisplays(excluding: thumbnailWindow.map { [$0] } ?? [])
             } catch {
                 isCapturing = false
                 if CaptureAccess.requiresPermission(error) {

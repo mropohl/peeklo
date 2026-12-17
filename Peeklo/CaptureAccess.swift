@@ -3,14 +3,16 @@ import ScreenCaptureKit
 
 @MainActor
 enum CaptureAccess {
-    static func snapshotDisplays() async throws -> [RegionCapture.DisplaySnapshot] {
-        try await withThrowingTaskGroup(of: RegionCapture.DisplaySnapshot.self) { group in
+    static func snapshotDisplays(excluding windowIDs: [Int] = []) async throws -> [RegionCapture.DisplaySnapshot] {
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: windowIDs.isEmpty)
+        let excluded = content.windows.filter { windowIDs.contains(Int($0.windowID)) }
+        return try await withThrowingTaskGroup(of: RegionCapture.DisplaySnapshot.self) { group in
             for screen in NSScreen.screens {
-                guard let id = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value else { continue }
+                guard let id = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value,
+                      let display = content.displays.first(where: { $0.displayID == id }) else { continue }
                 let frame = screen.frame
                 let scale = screen.backingScaleFactor
-                let captureRect = CGDisplayBounds(id)
-                guard !captureRect.isEmpty else { continue }
+                let filter = SCContentFilter(display: display, excludingWindows: excluded)
                 group.addTask {
                     let config = SCScreenshotConfiguration()
                     config.showsCursor = false
@@ -18,7 +20,7 @@ enum CaptureAccess {
                     config.dynamicRange = .sdr
                     config.width = Int((frame.width * scale).rounded())
                     config.height = Int((frame.height * scale).rounded())
-                    let result = try await SCScreenshotManager.captureScreenshot(rect: captureRect, configuration: config)
+                    let result = try await SCScreenshotManager.captureScreenshot(contentFilter: filter, configuration: config)
                     guard let image = result.sdrImage else { throw PeekloError.captureFailed }
                     return RegionCapture.DisplaySnapshot(frame: frame, image: image)
                 }

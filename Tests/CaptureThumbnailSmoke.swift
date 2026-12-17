@@ -74,8 +74,10 @@ enum CaptureThumbnailSmoke {
                                         options: [.urlReadingFileURLsOnly: true]) as? [URL]
         try require(fileURLs == urls, "The clipboard should offer each capture as a distinct file")
 
+        try require(thumbnails.windowNumber == panel.windowNumber, "Capture should be able to exclude the stack window")
         thumbnails.setHidden(true)
         try require(visiblePanel == nil, "The stack should hide during capture")
+        try require(thumbnails.windowNumber == panel.windowNumber, "The hidden stack window should still be excludable")
         thumbnails.setHidden(false)
         try require(cards.count == 3, "Hiding for capture should preserve the stack")
 
