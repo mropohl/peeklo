@@ -2,18 +2,43 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>CFBundleDisplayName</key>
-	<string>Peeklo</string>
 	<key>CFBundleExecutable</key>
 	<string>Peeklo</string>
 	<key>CFBundleIdentifier</key>
 	<string>app.peeklo.screenshots</string>
 	<key>CFBundleName</key>
 	<string>Peeklo</string>
+	<key>CFBundleDisplayName</key>
+	<string>Peeklo</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
 	<string>0.11.29</string>
+	<key>CFBundleVersion</key>
+	<string>49</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>26.0</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+	<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
+	<string>Peeklo adds the event you review and approve from your screenshot.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Peeklo adds the reminder you review and approve for a screenshot.</string>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>app.peeklo.screenshots.gallery-drag</string>
+			<key>UTTypeDescription</key>
+			<string>Peeklo screenshot selection</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -23,31 +48,6 @@
 			<array>
 				<string>peeklo</string>
 			</array>
-		</dict>
-	</array>
-	<key>CFBundleVersion</key>
-	<string>49</string>
-	<key>LSMinimumSystemVersion</key>
-	<string>26.0</string>
-	<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
-	<string>Peeklo adds the event you review and approve from your screenshot.</string>
-	<key>NSHighResolutionCapable</key>
-	<true/>
-	<key>NSPrincipalClass</key>
-	<string>NSApplication</string>
-	<key>NSRemindersFullAccessUsageDescription</key>
-	<string>Peeklo adds the reminder you review and approve for a screenshot.</string>
-	<key>UTExportedTypeDeclarations</key>
-	<array>
-		<dict>
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.data</string>
-			</array>
-			<key>UTTypeDescription</key>
-			<string>Peeklo screenshot selection</string>
-			<key>UTTypeIdentifier</key>
-			<string>app.peeklo.screenshots.gallery-drag</string>
 		</dict>
 	</array>
 </dict>
