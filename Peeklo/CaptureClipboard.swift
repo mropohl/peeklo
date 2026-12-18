@@ -25,9 +25,9 @@ final class CaptureClipboard {
         try publish(previous + [Image(id: id, url: url, data: data)])
     }
 
-    func removePending(_ id: UUID) throws {
-        guard ownsContents, pending.contains(where: { $0.id == id }) else { return }
-        let remaining = pending.filter { $0.id != id }
+    func removePending(_ ids: Set<UUID>) throws {
+        guard ownsContents, pending.contains(where: { ids.contains($0.id) }) else { return }
+        let remaining = pending.filter { !ids.contains($0.id) }
         if remaining.isEmpty { clear() }
         else { try publish(remaining) }
     }
