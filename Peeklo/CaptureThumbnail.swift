@@ -15,6 +15,7 @@ final class CaptureThumbnails {
     private var panel: NSPanel?
     private var screen: NSScreen?
     private var hidden = false
+    var onRemove: ((Set<UUID>) -> Void)?
 
     var windowNumber: Int? { panel.map(\.windowNumber).flatMap { $0 > 0 ? $0 : nil } }
 
@@ -33,12 +34,15 @@ final class CaptureThumbnails {
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
         entries.remove(at: index)
         updatePanel()
+        onRemove?([id])
     }
 
     func dismiss(_ ids: Set<UUID>) {
-        guard entries.contains(where: { ids.contains($0.id) }) else { return }
-        entries.removeAll { ids.contains($0.id) }
+        let removed = ids.intersection(entries.map(\.id))
+        guard !removed.isEmpty else { return }
+        entries.removeAll { removed.contains($0.id) }
         updatePanel()
+        onRemove?(removed)
     }
 
     func setHidden(_ hidden: Bool) {
@@ -48,9 +52,11 @@ final class CaptureThumbnails {
     }
 
     func dismissAll() {
+        let removed = Set(entries.map(\.id))
         entries.removeAll()
         panel?.close()
         panel = nil
+        if !removed.isEmpty { onRemove?(removed) }
     }
 
     private func updatePanel(newCapture: UUID? = nil) {

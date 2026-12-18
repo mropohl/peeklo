@@ -23,6 +23,11 @@ enum CaptureThumbnailSmoke {
 
         var opened = 0
         var trashAttempts: [UUID] = []
+        var removed: [Set<UUID>] = []
+        thumbnails.onRemove = { ids in
+            removed.append(ids)
+            try? clipboard.removePending(ids)
+        }
         let ids = (0..<3).map { _ in UUID() }
         let pngs = (1...3).map { Data([UInt8($0)]) }
         let urls = ids.map { directory.appendingPathComponent("\($0).png") }
@@ -32,11 +37,7 @@ enum CaptureThumbnailSmoke {
             thumbnails.setHidden(true)
             thumbnails.show(image, id: ids[index], on: screen, open: { opened += 1 }, trash: {
                 trashAttempts.append(ids[index])
-                guard index == 2 else { return false }
-                do {
-                    try clipboard.removePending(ids[index])
-                    return true
-                } catch { return false }
+                return index == 2
             })
             try require(visiblePanel == nil, "The new capture should stay hidden until capture ends")
             thumbnails.setHidden(false)
@@ -80,12 +81,15 @@ enum CaptureThumbnailSmoke {
         try require(thumbnails.windowNumber == panel.windowNumber, "The hidden stack window should still be excludable")
         thumbnails.setHidden(false)
         try require(cards.count == 3, "Hiding for capture should preserve the stack")
+        try require(removed.isEmpty && board.pasteboardItems?.count == 3, "Hiding for capture should keep the batch")
 
         guard let close = cards[1].subviews.last as? NSButton else { throw Failure("Missing dismiss button") }
         try require(close.acceptsFirstMouse(for: nil), "Dismiss should respond while Peeklo is inactive")
         close.performClick(nil)
-        try require(cards.count == 2 && opened == 0, "Dismiss should remove only its preview")
-        try require(board.pasteboardItems?.count == 3, "Dismissing a preview should preserve clipboard contents")
+        try require(cards.count == 2 && opened == 0 && removed == [[ids[1]]], "Dismiss should remove only its preview")
+        try require(board.pasteboardItems?.compactMap { $0.data(forType: .png) } == [pngs[0], pngs[2]],
+                    "Dismissing a preview should drop that image from the batch")
+        try require(clipboard.latestCapture == ids[2], "Dismissing an earlier preview should keep the latest image")
 
         guard let failedTrash = cards[0].subviews[1] as? NSButton,
               let trash = cards[1].subviews[1] as? NSButton,
@@ -97,24 +101,24 @@ enum CaptureThumbnailSmoke {
         try require(trash.frame.maxX < lastClose.frame.minX && trash.frame.midY == lastClose.frame.midY,
                     "Trash and dismiss should sit next to each other with separate hit targets")
         failedTrash.performClick(nil)
-        try require(trashAttempts == [ids[0]] && cards.count == 2 && board.pasteboardItems?.count == 3,
+        try require(trashAttempts == [ids[0]] && cards.count == 2 && board.pasteboardItems?.count == 2,
                     "A failed deletion should preserve the preview and clipboard")
         trash.performClick(nil)
-        let remaining = Array(pngs.prefix(2))
-        try require(trashAttempts == [ids[0], ids[2]] && cards.count == 1 && opened == 0,
+        let remaining = [pngs[0]]
+        try require(trashAttempts == [ids[0], ids[2]] && cards.count == 1 && opened == 0 && removed.last == [ids[2]],
                     "A successful deletion should remove just that preview")
         try require(board.pasteboardItems?.compactMap { $0.data(forType: .png) } == remaining,
                     "Trash should remove the deleted image from the batch")
-        try require(clipboard.latestCapture == ids[1], "Trash should update which image is latest")
+        try require(clipboard.latestCapture == ids[0], "Trash should update which image is latest")
 
         let pasted = clipboard.consumePasteShortcut()
-        try require(pasted == Set(ids.prefix(2)), "Paste should consume the remaining batch")
+        try require(pasted == [ids[0]], "Paste should consume the remaining batch")
         thumbnails.dismiss(pasted)
         try require(visiblePanel == nil && opened == 0, "Paste should dismiss the previews without opening them")
         try require(board.pasteboardItems?.compactMap { $0.data(forType: .png) } == remaining,
                     "The batch should still be available to paste again")
         try require(clipboard.consumePasteShortcut().isEmpty, "Repeating a paste should have no further previews to dismiss")
-        try require(clipboard.latestCapture == ids[1], "Peeklo should still recognize its clipboard after a paste")
+        try require(clipboard.latestCapture == ids[0], "Peeklo should still recognize its clipboard after a paste")
 
         let latest = UUID()
         let nextPNG = Data([4])
@@ -128,14 +132,23 @@ enum CaptureThumbnailSmoke {
         }
         preview.performClick(nil)
         try require(opened == 1 && visiblePanel == nil, "Clicking the preview should open that screenshot")
-
-        try clipboard.removePending(latest)
         try require((board.pasteboardItems ?? []).isEmpty && clipboard.latestCapture == nil,
-                    "Removing the only capture should clear Peeklo's clipboard")
+                    "Opening the only preview should clear Peeklo's clipboard")
+
+        try clipboard.append(latest, url: nextURL)
+        thumbnails.show(image, id: latest, on: screen, open: { opened += 1 }, trash: { false })
+        thumbnails.dismissAll()
+        try require(removed.last == [latest] && (board.pasteboardItems ?? []).isEmpty,
+                    "Dismissing all previews should clear their batch")
+        let removals = removed.count
+        thumbnails.dismissAll()
+        thumbnails.dismiss(latest)
+        try require(removed.count == removals, "Dismissing nothing should not report removals")
+
         try clipboard.append(latest, url: nextURL)
         board.clearContents()
         board.setString("Copied in another app", forType: .string)
-        try clipboard.removePending(latest)
+        try clipboard.removePending([latest])
         try require(board.string(forType: .string) == "Copied in another app", "Trash should preserve an external copy")
         try require(clipboard.consumePasteShortcut().isEmpty, "Pasting an external copy should leave Peeklo's previews alone")
         clipboard.clear()

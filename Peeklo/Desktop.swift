@@ -69,6 +69,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWi
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         createMainMenu()
+        captureThumbnails.onRemove = { [weak self] in self?.dropFromClipboardBatch($0) }
         capturePrivacyObservation = library.$privacyMode.sink { [weak self] isPrivate in
             if isPrivate { self?.captureClipboard.clear() }
         }
@@ -445,12 +446,15 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWi
             showWindow()
             return false
         }
-        do { try captureClipboard.removePending(id) }
+        return true
+    }
+
+    private func dropFromClipboardBatch(_ ids: Set<UUID>) {
+        do { try captureClipboard.removePending(ids) }
         catch {
             library.notice = error.localizedDescription
             showWindow()
         }
-        return true
     }
 
     @objc private func captureWithSystemSelector() {
