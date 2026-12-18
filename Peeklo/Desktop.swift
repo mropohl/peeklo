@@ -88,6 +88,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWi
 
     func applicationWillTerminate(_ notification: Notification) {
         capturePasteMonitor.stop()
+        captureThumbnails.onRemove = nil
         captureThumbnails.dismissAll()
         setupWindow?.delegate = nil
         hotKey?.stop()
