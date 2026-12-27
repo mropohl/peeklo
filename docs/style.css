@@ -62,3 +62,20 @@ footer { font-size: 14px; padding: 32px 0 }
 @media(forced-colors:active) { h1 span {color: CanvasText} }
 video { display: block; width: 100%; height: auto; border-radius: clamp(20px,3vw,40px); background: #f07a18 }
 @media(max-width:440px) { .tabs button { padding-inline: 10px; font-size: 13px } }
+
+.launch-note {
+  max-width: 590px;
+  margin: 18px auto 0;
+  padding: 14px 18px;
+  text-align: left;
+  font-size: 15px;
+  color: #54290f;
+  background: #fff3df;
+  border: 1px solid #efc187;
+  border-radius: 16px;
+}
+.launch-note strong { display: block; margin-bottom: 3px }
+.launch-note a { text-decoration: underline; text-underline-offset: 3px }
+.launch-note ol { margin: 8px 0; padding-left: 1.25em }
+.launch-note li + li { margin-top: 5px }
+.instructions .launch-note { max-width: none; scroll-margin-top: 18px }

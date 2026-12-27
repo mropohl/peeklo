@@ -8,6 +8,9 @@ Capture a region, find it later by text or color, and share an edited PNG. Peekl
 
 Apple silicon · macOS 26 or later · [First launch instructions](#install-or-update) · [Contribute](#contributing) · [MIT License](LICENSE)
 
+> [!IMPORTANT]
+> **First launch on macOS** — Peeklo 0.12.1 isn’t notarized by Apple. Try opening the app first. If macOS can’t verify it and you trust the download, go to **System Settings → Privacy & Security**, scroll down to **Open Anyway** next to Peeklo, then confirm with **Open**. [Apple’s guide](https://support.apple.com/en-us/102445)
+
 ![Peeklo gallery with folders, edited screenshots and a floating search field](docs/assets/gallery.png)
 
 ## Get started

@@ -27,7 +27,12 @@
       <h1>A home for your <span>screenshots.</span></h1>
       <p>Find a screenshot by the words or colors you remember. <br>Crop it, mark it up, and share a PNG. All on your Mac.</p>
       <a class="button" href="https://github.com/mropohl/peeklo/releases/download/v0.12.1/Peeklo-0.12.1-macOS-Apple-silicon.zip"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3q0 2 2 2h12q2 0 2-2v-3"/></svg>Download for Mac</a>
-      <small>Free · Apple silicon · macOS 26+ · <a href="#install">First launch</a></small>
+      <small>Free · Apple silicon · macOS 26+</small>
+      <aside class="launch-note" aria-label="First launch on macOS">
+        <strong>First launch on macOS</strong>
+        Peeklo isn’t notarized by Apple yet. Try opening it first. If macOS can’t verify it and you trust the download, go to <b>System Settings → Privacy &amp; Security</b> and click <b>Open Anyway</b> next to Peeklo.
+        <a href="#first-launch">See steps</a>
+      </aside>
     </section>
     <section class="demo" aria-label="Explore Peeklo">
       <div class="tabs" role="tablist" aria-label="App previews">
@@ -61,8 +66,16 @@
       <p>Version 0.12.1 · Apple silicon · macOS 26 or later</p>
       <a class="button" href="https://github.com/mropohl/peeklo/releases/download/v0.12.1/Peeklo-0.12.1-macOS-Apple-silicon.zip">Download Peeklo free</a>
       <div class="instructions">
-        <h3>First launch</h3>
-        <p>Unzip the download and move Peeklo to Applications. This build isn’t notarized by Apple. If macOS blocks it, click <strong>Done</strong>, then open <strong>System Settings → Privacy &amp; Security</strong> and choose <strong>Open Anyway</strong> for Peeklo.</p>
+        <div class="launch-note" id="first-launch">
+          <strong>First launch on macOS</strong>
+          This build isn’t notarized by Apple yet.
+          <ol>
+            <li>Unzip the download, move Peeklo to Applications and try opening it.</li>
+            <li>If macOS can’t verify Peeklo, dismiss the alert. Only continue if you trust the download.</li>
+            <li>Open <b>System Settings → Privacy &amp; Security</b>. Scroll down and click <b>Open Anyway</b> next to Peeklo, then confirm with <b>Open</b>.</li>
+          </ol>
+          <a href="https://support.apple.com/en-us/102445">Apple’s guide to opening apps safely ↗</a>
+        </div>
         <h3>Moving to another Mac?</h3>
         <p>Open <strong>Settings → Data &amp; Backup</strong> to export your library and restore it on your new Mac. Backups include original screenshots and recognized text, even after cropping or redaction.</p>
       </div>
