@@ -4,7 +4,7 @@
 
 Capture a region, find it later by text or color, and share an edited PNG. Peeklo is a free, open-source native Mac app. Your library stays on your Mac.
 
-**[Download Peeklo 0.12.5](https://github.com/mropohl/peeklo/releases/download/v0.12.5/Peeklo-0.12.5-macOS-Apple-silicon.zip)** · [Watch the 40-second walkthrough](https://mropohl.github.io/peeklo/assets/peeklo-demo.mp4) · [Website](https://mropohl.github.io/peeklo/) · [Release notes and checksum](https://github.com/mropohl/peeklo/releases/tag/v0.12.5)
+**[Download Peeklo 0.12.5](https://github.com/mropohl/peeklo/releases/download/v0.12.5/Peeklo-0.12.5-macOS-Apple-silicon.zip?download=1)** · [Watch the 40-second walkthrough](https://mropohl.github.io/peeklo/assets/peeklo-demo.mp4) · [Website](https://mropohl.github.io/peeklo/) · [Release notes and checksum](https://github.com/mropohl/peeklo/releases/tag/v0.12.5)
 
 Apple silicon · macOS 26 or later · [First launch instructions](#install-or-update) · [Contribute](#contributing) · [MIT License](LICENSE)
 
