@@ -4,12 +4,12 @@
 
 Capture a region, find it later by text or color, and share an edited PNG. Peeklo is a free, open-source native Mac app. Your library stays on your Mac.
 
-**[Download Peeklo 0.12.4](https://github.com/mropohl/peeklo/releases/download/v0.12.4/Peeklo-0.12.4-macOS-Apple-silicon.zip)** · [Watch the 40-second walkthrough](https://mropohl.github.io/peeklo/assets/peeklo-demo.mp4) · [Website](https://mropohl.github.io/peeklo/) · [Release notes and checksum](https://github.com/mropohl/peeklo/releases/tag/v0.12.4)
+**[Download Peeklo 0.12.5](https://github.com/mropohl/peeklo/releases/download/v0.12.5/Peeklo-0.12.5-macOS-Apple-silicon.zip)** · [Watch the 40-second walkthrough](https://mropohl.github.io/peeklo/assets/peeklo-demo.mp4) · [Website](https://mropohl.github.io/peeklo/) · [Release notes and checksum](https://github.com/mropohl/peeklo/releases/tag/v0.12.5)
 
 Apple silicon · macOS 26 or later · [First launch instructions](#install-or-update) · [Contribute](#contributing) · [MIT License](LICENSE)
 
 > [!IMPORTANT]
-> **First launch on macOS** — Peeklo 0.12.4 isn’t notarized by Apple. Try opening the app first. If macOS can’t verify it and you trust the download, go to **System Settings → Privacy & Security**, scroll down to **Open Anyway** next to Peeklo, then confirm with **Open**. [Apple’s guide](https://support.apple.com/en-us/102445)
+> **First launch on macOS** — Peeklo 0.12.5 isn’t notarized by Apple. Try opening the app first. If macOS can’t verify it and you trust the download, go to **System Settings → Privacy & Security**, scroll down to **Open Anyway** next to Peeklo, then confirm with **Open**. [Apple’s guide](https://support.apple.com/en-us/102445)
 
 ![Peeklo gallery with folders, edited screenshots and a floating search field](docs/assets/gallery.png)
 
@@ -24,7 +24,7 @@ Apple silicon · macOS 26 or later · [First launch instructions](#install-or-up
 | --- | --- |
 | ![An arrow points to Friday’s peak on a chart](docs/assets/markup.png) | ![Launch notes framed by the Apricot wallpaper](docs/assets/layout.png) |
 
-**New in 0.12.4** — Enable **Open at Login** to start Peeklo quietly in the menu bar. Closing the gallery hides the Dock icon and keeps your capture shortcut active.
+**Fixed in 0.12.5** — Peeklo restores the viewfinder icon in the menu bar at launch and when you close the gallery. Hover over it to see the Peeklo name.
 
 **New in 0.12.1** — The icon, onboarding and controls share a warm palette. Gallery thumbnails have tighter spacing, softer shadows and a subtle edge. Choose **Apricot** in Background to use the same gradient in your exports.
 

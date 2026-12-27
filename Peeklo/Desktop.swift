@@ -163,7 +163,8 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWi
         setupWindow = setup
         captureThumbnails.setHidden(true)
         window?.orderOut(nil)
-        statusItem?.isVisible = false
+        // Visibility is persisted by macOS. Only disable the menu during setup.
+        statusItem?.button?.isEnabled = false
         let playIntro = CaptureIntro.shouldPlay(
             firstRun: firstRun, seen: defaults.bool(forKey: "peekloIntroSeen"), savedStep: savedStep,
             reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
@@ -209,7 +210,10 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWi
         guard let closing = notification.object as? NSWindow else { return }
         if closing === window {
             // Only a real close should hide the Dock icon. Capture temporarily orders the gallery out.
-            if setupWindow == nil { NSApp.setActivationPolicy(.accessory) }
+            if setupWindow == nil {
+                statusItem?.isVisible = true
+                NSApp.setActivationPolicy(.accessory)
+            }
             return
         }
         guard closing === setupWindow else { return }
@@ -222,7 +226,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWi
             if hasCompletedSetup {
                 captureThumbnails.setHidden(false)
                 if statusItem == nil { createStatusItem() }
-                statusItem?.isVisible = true
+                statusItem?.button?.isEnabled = true
                 openGalleryOrPendingScreenshot()
             } else {
                 NSApp.terminate(nil)
@@ -630,7 +634,10 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWi
 
     private func createStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        item.autosaveName = "Peeklo"
+        item.isVisible = true
         item.button?.image = NSImage(systemSymbolName: "viewfinder", accessibilityDescription: "Peeklo")
+        item.button?.toolTip = "Peeklo"
         let menu = NSMenu()
         menu.addItem(menuItem("Capture Region  \(library.shortcut)", action: #selector(capture)))
         menu.addItem(menuItem("Capture with macOS Selector", action: #selector(captureWithSystemSelector)))
