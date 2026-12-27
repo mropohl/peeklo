@@ -29,3 +29,10 @@ xcrun swiftc -parse-as-library Peeklo/WorkflowData.swift Peeklo/MarkupRender.swi
     Peeklo/PresentationLayout.swift Peeklo/PresentationRender.swift Peeklo/LayoutStore.swift \
     Tests/MarkupExportSmoke.swift -o "$output/markup-export"
 "$output/markup-export"
+
+sources=()
+for source in Peeklo/*.swift; do
+    if [[ "$source" != Peeklo/Desktop.swift ]]; then sources+=("$source"); fi
+done
+xcrun swiftc -parse-as-library "${sources[@]}" Tests/FolderChecks.swift -o "$output/folders"
+"$output/folders"

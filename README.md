@@ -4,12 +4,12 @@
 
 Capture a region, find it later by text or color, and share an edited PNG. Peeklo is a free, open-source native Mac app. Your library stays on your Mac.
 
-**[Download Peeklo 0.12.2](https://github.com/mropohl/peeklo/releases/download/v0.12.2/Peeklo-0.12.2-macOS-Apple-silicon.zip)** · [Watch the 40-second walkthrough](https://mropohl.github.io/peeklo/assets/peeklo-demo.mp4) · [Website](https://mropohl.github.io/peeklo/) · [Release notes and checksum](https://github.com/mropohl/peeklo/releases/tag/v0.12.2)
+**[Download Peeklo 0.12.3](https://github.com/mropohl/peeklo/releases/download/v0.12.3/Peeklo-0.12.3-macOS-Apple-silicon.zip)** · [Watch the 40-second walkthrough](https://mropohl.github.io/peeklo/assets/peeklo-demo.mp4) · [Website](https://mropohl.github.io/peeklo/) · [Release notes and checksum](https://github.com/mropohl/peeklo/releases/tag/v0.12.3)
 
 Apple silicon · macOS 26 or later · [First launch instructions](#install-or-update) · [Contribute](#contributing) · [MIT License](LICENSE)
 
 > [!IMPORTANT]
-> **First launch on macOS** — Peeklo 0.12.2 isn’t notarized by Apple. Try opening the app first. If macOS can’t verify it and you trust the download, go to **System Settings → Privacy & Security**, scroll down to **Open Anyway** next to Peeklo, then confirm with **Open**. [Apple’s guide](https://support.apple.com/en-us/102445)
+> **First launch on macOS** — Peeklo 0.12.3 isn’t notarized by Apple. Try opening the app first. If macOS can’t verify it and you trust the download, go to **System Settings → Privacy & Security**, scroll down to **Open Anyway** next to Peeklo, then confirm with **Open**. [Apple’s guide](https://support.apple.com/en-us/102445)
 
 ![Peeklo gallery with folders, edited screenshots and a floating search field](docs/assets/gallery.png)
 
@@ -24,7 +24,7 @@ Apple silicon · macOS 26 or later · [First launch instructions](#install-or-up
 | --- | --- |
 | ![An arrow points to Friday’s peak on a chart](docs/assets/markup.png) | ![Launch notes framed by the Apricot wallpaper](docs/assets/layout.png) |
 
-**New in 0.12.2** — Peeklo no longer includes account sign-in or mail integration. No account is needed.
+**New in 0.12.3** — Delete a folder without losing its screenshots. Right-click the folder and choose **Delete Folder…**. After you confirm, Peeklo moves the screenshots to **Unsorted**.
 
 **New in 0.12.1** — The icon, onboarding and controls share a warm palette. Gallery thumbnails have tighter spacing, softer shadows and a subtle edge. Choose **Apricot** in Background to use the same gradient in your exports.
 
@@ -53,6 +53,7 @@ Hover over a thumbnail to edit, copy or delete it. Use **←** and **→** to br
 - **⌘-click** toggles individual screenshots. **⇧-click** selects a range in the current order. Drag from between thumbnails to select a rectangle, or use **⌘A** to select all visible results. Press **Escape** to clear the selection.
 - Use the selection controls to copy, move to a folder, or move to Trash. **⌘C** copies PNG items for apps that accept multiple clipboard images. **⌘⌫** moves the selection to Trash. The optional redaction setting requires saved redactions on every copied item.
 - Scroll the **Folders** row horizontally. **Most Recent** runs below it and includes every screenshot, including those already filed. Click a folder to open its grid, click its title to rename it, and use Back to return to the library.
+- Right-click a folder and choose **Delete Folder…**, or use the folder-minus button inside an open folder with no screenshots selected. Confirming moves all its screenshots to **Unsorted** and keeps them in the library.
 - Drag a screenshot or selection onto another screenshot to put them together in a new folder. Drop onto a folder tile to move the selection into that folder. You can also create one with **New Folder** in the library toolbar.
 - Open **Sort and Filter → Tags** to find tagged screenshots. Start typing in the gallery, click the floating search field, or press **⌘F** to search the current folder or the whole library from the root. Press **Escape** to leave Search while keeping your query.
 

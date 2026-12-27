@@ -45,6 +45,7 @@ struct GalleryView: View {
     @State private var name = ""
     @State private var newFolderEntries: [Shot]?
     @State private var folderName = ""
+    @State private var deletingFolder: String?
     @State private var renamingFolder: String?
     @State private var editedFolderName = ""
     @FocusState private var folderTitleFocused: Bool
@@ -115,6 +116,21 @@ struct GalleryView: View {
             TextField("Name", text: $name)
             Button("Cancel", role: .cancel) { renameShot = nil }
             Button("Save") { if let renameShot { library.rename(renameShot, to: name) } }
+        }
+        .alert("Delete “\(deletingFolder.map { library.folderName(for: $0) } ?? "")”?",
+               isPresented: Binding(get: { deletingFolder != nil }, set: { if !$0 { deletingFolder = nil } }),
+               presenting: deletingFolder) { folder in
+            Button("Cancel", role: .cancel) {}
+            Button("Delete Folder", role: .destructive) {
+                let wasOpen = library.category == folder
+                if library.deleteFolder(folder), wasOpen { browseFolder(nil) }
+            }
+        } message: { folder in
+            if library.shots.contains(where: { $0.category == folder }) {
+                Text("All screenshots in this folder will move to Unsorted and stay in your library.")
+            } else {
+                Text("This folder is empty.")
+            }
         }
         .alert("New Folder", isPresented: Binding(get: { newFolderEntries != nil }, set: { if !$0 { newFolderEntries = nil } })) {
             TextField("Folder Name", text: $folderName)
@@ -281,6 +297,8 @@ struct GalleryView: View {
                                 browseFolder(folder)
                                 beginFolderRename(folder)
                             }
+                            Divider()
+                            Button("Delete Folder…", role: .destructive) { deletingFolder = folder }
                         }
                     }
                 }
@@ -421,6 +439,11 @@ struct GalleryView: View {
                 GlassControls(iconEdges: .horizontal) {
                     if library.category == nil {
                         toolbarButton("New Folder", symbol: "folder.badge.plus") { createFolder(moving: []) }
+                    } else if let folder = library.category, folder != Shot.inbox {
+                        toolbarButton("Delete Folder…", symbol: "folder.badge.minus") {
+                            finishFolderRename(save: true)
+                            deletingFolder = folder
+                        }
                     }
                     if !library.showsFolderTiles || !library.tags.isEmpty || library.tag != nil {
                         toolbarButton("Sort and Filter", symbol: "line.3.horizontal.decrease") { showFilters.toggle() }

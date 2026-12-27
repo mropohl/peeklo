@@ -186,7 +186,18 @@ final class LibraryController: ObservableObject {
         saveFolderName(name, for: key)
     }
 
-    private func saveFolderName(_ name: String, for key: String) {
+    @discardableResult
+    func deleteFolder(_ key: String) -> Bool {
+        guard key != Shot.inbox, savedFolders.contains(key) else { return false }
+        let members = shots.filter { $0.category == key }
+        guard members.isEmpty || move(members, to: Shot.inbox) else { return false }
+        saveFolderName(nil, for: key)
+        saveFolders(savedFolders.subtracting([key]))
+        if category == key { category = nil }
+        return true
+    }
+
+    private func saveFolderName(_ name: String?, for key: String) {
         folderNames[key] = name
         UserDefaults.standard.set(folderNames, forKey: "galleryFolderNames")
     }
