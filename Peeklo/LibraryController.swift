@@ -11,6 +11,59 @@ final class LibraryController: ObservableObject {
     }
 
     let files: ShotFiles
+    @Published var backupActivity: String?
+    @Published var backupMessage: String?
+    @Published var backupFolder = UserDefaults.standard.url(forKey: "backupFolder")
+    @Published var lastBackup = UserDefaults.standard.object(forKey: "lastBackup") as? Date
+    @Published var automaticBackupError: String?
+    var didRestore: (() -> Void)?
+    private var libraryGeneration = UUID()
+    @Published private(set) var galleryVersions: [UUID: Int] = [:]
+
+    func refreshThumbnail(_ id: UUID) {
+        galleryVersions[id, default: 0] += 1
+    }
+
+    func galleryImage(for id: UUID) async -> CGImage? {
+        guard let layoutRequest = try? thumbnailRequest(id) else { return nil }
+        let store = layouts
+        let worker = Task.detached(priority: .utility) { () throws -> CGImage? in
+            let layout = layoutRequest.layout
+            var images: [CGImage] = []
+            for source in layoutRequest.sources {
+                try Task.checkCancellation()
+                if source.marks.isEmpty && source.crop == nil {
+                    guard let image = ShotFiles.galleryThumbnail(of: source.url) else { return nil }
+                    images.append(image)
+                } else {
+                    images.append(try MarkupRender.render(source.url, marks: source.marks, crop: source.crop, maxSize: 720))
+                }
+            }
+            guard let layout else { return images.first }
+            var wallpaper: CGImage?
+            if let background = layout.appearance.wallpaper {
+                guard let url = background.url(in: store),
+                      let loaded = ShotFiles.thumbnail(of: url, maxSize: 720) else { return nil }
+                wallpaper = loaded
+            }
+            let sizes = images.map { CGSize(width: $0.width, height: $0.height) }
+            return try PresentationRender.image(images, layout: layout.geometry(for: sizes),
+                style: PresentationStyle(appearance: layout.appearance, wallpaper: wallpaper),
+                marks: layout.marks ?? [], maxSize: 720)
+        }
+        return await withTaskCancellationHandler {
+            try? await worker.value
+        } onCancel: { worker.cancel() }
+    }
+
+    private func thumbnailRequest(_ id: UUID) throws -> ImageExport {
+        let layout = try savedLayout(for: id)
+        let sources = try exportSources(layout?.screenshots ?? [id], operation: "previewing", requireRedactions: false)
+        return ImageExport(layout: layout, sources: sources)
+    }
+
+    private var pendingIndex: [UUID] = []
+    @Published private(set) var indexing = false
     var layouts: LayoutStore { LayoutStore(root: files.root.deletingLastPathComponent().appendingPathComponent("Layouts", isDirectory: true)) }
     let gmail = GmailConnection()
     @Published private(set) var shots: [Shot] = [] {
@@ -54,7 +107,7 @@ final class LibraryController: ObservableObject {
         folders.filter(savedFolders.contains)
     }
     func folderName(for key: String) -> String { folderNames[key] ?? key }
-    var isEditingScreenshot: Bool { isMarkingUp || presentationIDs != nil }
+    var isEditingScreenshot: Bool { isMarkingUp || presentationIDs != nil || preview?.cropping == true }
     var tags: [String] {
         Set(shots.flatMap { $0.tags ?? [] }).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
@@ -64,21 +117,22 @@ final class LibraryController: ObservableObject {
         do {
             let loaded = try files.load()
             shots = loaded.shots.sorted { $0.capturedAt > $1.capturedAt }
+            rebuildIndexQueue()
             rememberFolders()
             if loaded.skipped > 0 { notice = "Peeklo could not read \(loaded.skipped) screenshot records. Their files remain in your library folder." }
         } catch { notice = error.localizedDescription }
     }
 
+    var searchTerms: [String] { query.split(whereSeparator: \.isWhitespace).map(String.init) }
+
     var visibleShots: [Shot] {
         if showsFolderTiles { return shots.sorted { $0.capturedAt > $1.capturedAt } }
-        let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let terms = searchTerms
         return shots.filter { shot in
             let matchesFolder = category == nil || shot.category == category
             let matchesTag = tag.map { shot.tags?.contains($0) == true } ?? true
             guard matchesFolder && matchesTag else { return false }
-            return search.isEmpty || [shot.title, folderName(for: shot.category), shot.recognizedText,
-                                     shot.bugDraft?.markdown ?? "", (shot.tags ?? []).joined(separator: " ")]
-                .contains { $0.localizedStandardContains(search) }
+            return shot.match(terms, folder: folderName(for: shot.category)) != nil
         }.sorted(by: galleryOrder)
     }
 
@@ -164,27 +218,53 @@ final class LibraryController: ObservableObject {
     }
 
     @discardableResult
-    func add(_ urls: [URL], captured: Bool) -> Shot? {
+    func add(_ urls: [URL], captured: Bool, context: Shot.CaptureContext? = nil) -> Shot? {
         var first: Shot?
         for url in urls {
             do {
                 let title = captured ? "Screenshot" : url.deletingPathExtension().lastPathComponent
-                let shot = try files.add(from: url, title: title, captured: captured)
+                let shot = try files.add(from: url, title: title, captured: captured, context: context)
                 shots.append(shot)
                 first = first ?? shot
-                index(shot)
+                pendingIndex.append(shot.id)
             } catch { notice = error.localizedDescription }
         }
+        startIndexing()
         return first
     }
 
-    private func index(_ shot: Shot) {
-        let url = files.image(for: shot.id)
+    private func rebuildIndexQueue() {
+        pendingIndex = shots.reversed().filter { $0.needsTextIndex || $0.colors == nil }.map(\.id)
+        startIndexing()
+    }
+
+    // One Vision request at a time. New captures take priority over older records.
+    private func startIndexing() {
+        guard !indexing, !pendingIndex.isEmpty else { return }
+        indexing = true
         Task {
-            let text = await Task.detached(priority: .utility) { try? ShotFiles.readText(in: url) }.value
-            guard let text, !text.isEmpty, var latest = shots.first(where: { $0.id == shot.id }) else { return }
-            latest.recognizedText = text
-            persist(latest)
+            defer { indexing = false }
+            while let id = pendingIndex.popLast() {
+                let generation = libraryGeneration
+                guard let shot = shots.first(where: { $0.id == id }) else { continue }
+                let url = files.image(for: id)
+                let (text, colors) = await Task.detached(priority: .utility) {
+                    let palette = shot.colors == nil
+                        ? ShotFiles.thumbnail(of: url, maxSize: 128).flatMap(ScreenshotColor.detect) : nil
+                    let text = shot.needsTextIndex ? try? ShotFiles.readText(in: url) : nil
+                    return (text, palette)
+                }.value
+                // A restore compares the live library against its starting snapshot.
+                while backupActivity != nil { try? await Task.sleep(for: .milliseconds(200)) }
+                guard generation == libraryGeneration, text != nil || colors != nil,
+                      var latest = shots.first(where: { $0.id == id }) else { continue }
+                if let text, latest.needsTextIndex {
+                    latest.recognizedText = text
+                    latest.textIndexed = true
+                }
+                if let colors { latest.colors = colors }
+                persist(latest)
+            }
         }
     }
 
@@ -262,6 +342,13 @@ final class LibraryController: ObservableObject {
         return persist(shot)
     }
 
+    func saveSourceEdits(_ marks: [ImageMark], crop: CGRect?, for id: UUID) -> Bool {
+        guard var shot = shots.first(where: { $0.id == id }) else { return false }
+        shot.markup = marks
+        shot.crop = crop
+        return persist(shot)
+    }
+
     func saveBugDraft(_ draft: BugDraft, for id: UUID) -> Bool {
         guard var shot = shots.first(where: { $0.id == id }) else { return false }
         shot.bugDraft = draft
@@ -333,7 +420,8 @@ final class LibraryController: ObservableObject {
                                                       marks: layout.marks ?? [])
                 }
                 let source = request.sources[0]
-                return try source.marks.isEmpty ? Data(contentsOf: source.url) : MarkupRender.png(source.url, marks: source.marks)
+                if source.marks.isEmpty && source.crop == nil { return try Data(contentsOf: source.url) }
+                return try MarkupRender.png(source.url, marks: source.marks, crop: source.crop)
             }
         }.value
         try Task.checkCancellation()
@@ -362,9 +450,9 @@ final class LibraryController: ObservableObject {
         return try sources.map { source in
             try Task.checkCancellation()
             // Flatten source-level masks before scaling or placing the tile.
-            let image = try source.marks.isEmpty
+            let image = try source.marks.isEmpty && source.crop == nil
                 ? ShotFiles.thumbnail(of: source.url, maxSize: maxSize)
-                : ShotFiles.thumbnail(of: MarkupRender.png(source.url, marks: source.marks), maxSize: maxSize)
+                : ShotFiles.thumbnail(of: MarkupRender.png(source.url, marks: source.marks, crop: source.crop), maxSize: maxSize)
             guard let image else {
                 throw PeekloError.service("One of these screenshots couldn’t be opened.")
             }
@@ -377,7 +465,7 @@ final class LibraryController: ObservableObject {
         return try ids.map { id in
             guard let shot = byID[id] else { throw PeekloError.service("Some screenshots are no longer in the gallery.") }
             guard !requireRedactions || !privacyMode || hasRedactions(shot) else { throw redactionsRequired(for: operation) }
-            return PresentationSource(id: id, url: files.image(for: id), marks: shot.markup ?? [])
+            return PresentationSource(id: id, url: files.image(for: id), marks: shot.markup ?? [], crop: shot.crop)
         }
     }
 
@@ -391,7 +479,21 @@ final class LibraryController: ObservableObject {
     }
 
     @discardableResult
-    func trash(_ entries: [Shot]) -> Set<UUID> {
+    func trash(_ entries: [Shot], onFailure: () -> Void = {}) -> Set<UUID> {
+        guard let first = entries.first else { return [] }
+        let alert = NSAlert()
+        alert.messageText = entries.count == 1
+            ? "Move “\(first.title)” to the Trash?"
+            : "Move \(entries.count) screenshots to the Trash?"
+        alert.informativeText = "Peeklo will move the selected images and their saved information to the macOS Trash."
+        let move = alert.addButton(withTitle: "Move to Trash")
+        move.hasDestructiveAction = true
+        move.keyEquivalent = ""
+        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+        // Floating previews can request deletion while another app is active.
+        if !NSApp.isActive { NSApp.activate(ignoringOtherApps: true) }
+        guard alert.runModal() == .alertFirstButtonReturn else { return [] }
+
         var removed: Set<UUID> = []
         var errors: [Error] = []
         for shot in entries {
@@ -405,6 +507,7 @@ final class LibraryController: ObservableObject {
             discardSelection(removed)
         }
         reportBatchErrors(errors, action: "move to Trash", succeeded: removed.count)
+        if !errors.isEmpty { onFailure() }
         return removed
     }
 
@@ -424,12 +527,137 @@ final class LibraryController: ObservableObject {
         guard let index = shots.firstIndex(where: { $0.id == shot.id }) else { return false }
         do {
             try files.update(shot)
+            let changed = shots[index].markup != shot.markup || shots[index].crop != shot.crop
             shots[index] = shot
+            if changed { refreshThumbnail(shot.id) }
             return true
         } catch { notice = error.localizedDescription; return false }
     }
 
     func copyImage(_ id: UUID) {
         Task { do { try await copyExportedImage(id) } catch { notice = error.localizedDescription } }
+    }
+}
+
+extension LibraryController {
+    var backup: LibraryBackup { LibraryBackup(root: files.root.deletingLastPathComponent()) }
+
+    private var preferences: LibraryPreferences {
+        .init(folders: savedFolders, names: folderNames, privacy: privacyMode, systemShortcut: useSystemChord,
+              dismissAfterPaste: UserDefaults.standard.bool(forKey: "capturePasteDismissalEnabled"))
+    }
+
+    func startBackupSchedule() {
+        Task { [weak self] in
+            while self != nil && !Task.isCancelled {
+                self?.runBackupIfDue()
+                try? await Task.sleep(for: .seconds(900))
+            }
+        }
+    }
+
+    func scheduleBackups(in folder: URL?) {
+        do {
+            if let folder { try backup.checkDestination(folder) }
+            backupFolder = folder
+            lastBackup = nil
+            automaticBackupError = nil
+            backupMessage = nil
+            UserDefaults.standard.set(folder, forKey: "backupFolder")
+            UserDefaults.standard.removeObject(forKey: "lastBackup")
+            runBackupIfDue()
+        } catch { backupMessage = error.localizedDescription }
+    }
+
+    private func runBackupIfDue() {
+        guard let folder = backupFolder, backupActivity == nil,
+              lastBackup.map({ Date().timeIntervalSince($0) >= 86400 }) ?? true else { return }
+        let defaults = UserDefaults.standard
+        let device = defaults.string(forKey: "backupDevice") ?? UUID().uuidString
+        defaults.set(device, forKey: "backupDevice")
+        let slot = defaults.integer(forKey: "backupSlot") % 3
+        let destination = folder.appendingPathComponent("Peeklo-\(device)-\(slot + 1).peeklo")
+        exportLibrary(to: destination, automatic: true)
+    }
+
+    func exportLibrary(to url: URL, automatic: Bool = false) {
+        guard backupActivity == nil else { return }
+        backupActivity = "Backing up library…"
+        backupMessage = nil
+        let store = backup, settings = preferences
+        Task {
+            defer { backupActivity = nil }
+            do {
+                try await Task.detached(priority: .utility) {
+                    try store.export(to: url, preferences: settings)
+                }.value
+                if automatic {
+                    lastBackup = Date()
+                    let defaults = UserDefaults.standard
+                    defaults.set(lastBackup, forKey: "lastBackup")
+                    defaults.set((defaults.integer(forKey: "backupSlot") + 1) % 3, forKey: "backupSlot")
+                    automaticBackupError = nil
+                } else { backupMessage = "Saved \(url.lastPathComponent)." }
+            } catch {
+                if automatic { automaticBackupError = error.localizedDescription }
+                else { backupMessage = error.localizedDescription }
+            }
+        }
+    }
+
+    func restoreLibrary(from url: URL, mode: LibraryBackup.Mode) {
+        guard backupActivity == nil else { return }
+        backupActivity = "Checking and restoring library…"
+        backupMessage = nil
+        let store = backup, settings = preferences, original = shots
+        Task {
+            defer { backupActivity = nil }
+            do {
+                let result = try await Task.detached(priority: .userInitiated) {
+                    try store.prepare(from: url, mode: mode, current: settings)
+                }.value
+                do {
+                    guard original == shots, settings == preferences, !isEditingScreenshot else {
+                        throw PeekloError.service("The library changed during import. Finish editing and try again.")
+                    }
+                    try result.install(over: store.root)
+                } catch {
+                    try? FileManager.default.removeItem(at: result.stage)
+                    throw error
+                }
+                if mode == .replace { libraryGeneration = UUID() }
+                ShotFiles.clearGalleryCache()
+                preview = nil
+                selection = GallerySelection()
+                category = nil
+                tag = nil
+                query = ""
+                saveFolders(result.preferences.folders)
+                folderNames = result.preferences.names
+                let defaults = UserDefaults.standard
+                defaults.set(folderNames, forKey: "galleryFolderNames")
+                if mode == .replace {
+                    privacyMode = result.preferences.privacy
+                    defaults.set(result.preferences.dismissAfterPaste, forKey: "capturePasteDismissalEnabled")
+                    changeShortcut?(result.preferences.systemShortcut)
+                }
+                shots = result.shots
+                for shot in shots { refreshThumbnail(shot.id) }
+                rebuildIndexQueue()
+                didRestore?()
+                backupMessage = "Imported \(result.added) screenshots. Skipped \(result.skipped) duplicates."
+                do {
+                    if mode == .replace {
+                        try FileManager.default.trashItem(at: result.stage, resultingItemURL: nil)
+                    } else {
+                        try await Task.detached(priority: .utility) {
+                            try FileManager.default.removeItem(at: result.stage)
+                        }.value
+                    }
+                } catch {
+                    backupMessage = "Import complete. Previous files remain at \(result.stage.path)."
+                }
+            } catch { backupMessage = error.localizedDescription }
+        }
     }
 }

@@ -43,6 +43,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWi
     let library = LibraryController()
     private var window: NSWindow?
     private var setupWindow: NSWindow?
+    private var welcome: WelcomeWindow?
     private var statusItem: NSStatusItem?
     private var hotKey: HotKey?
     private var captureSession: RegionCapture?
@@ -76,6 +77,15 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWi
         hotKey = HotKey { [weak self] in self?.capture() }
         applyShortcut(library.useSystemChord)
         library.changeShortcut = { [weak self] in self?.applyShortcut($0) }
+        library.didRestore = { [weak self] in
+            guard let self else { return }
+            captureThumbnails.dismissAll()
+            captureClipboard.clear()
+            pendingScreenshot = nil
+            capturePasteMonitor.stop()
+            startPasteMonitorIfEnabled()
+        }
+        library.startBackupSchedule()
         didFinishLaunching = true
         if hasCompletedSetup {
             createStatusItem()
@@ -93,6 +103,10 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWi
         setupWindow?.delegate = nil
         hotKey?.stop()
         if let systemCapture, systemCapture.isRunning { systemCapture.terminate() }
+    }
+
+    func applicationDidResignActive(_ notification: Notification) {
+        if welcome != nil { revealSetup() }
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
@@ -119,23 +133,26 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWi
         }
     }
 
-    private func showCaptureSetup() {
+    private func showCaptureSetup(permissionRecovery: Bool = false) {
         guard setupWindow == nil else { showWindow(); return }
         guard !isCapturing else { return }
 
         let firstRun = !hasCompletedSetup
         let defaults = UserDefaults.standard
-        let savedStep = defaults.integer(forKey: "captureSetupStep")
-        let initialStep = firstRun ? CaptureSetupStep(resuming: savedStep) : .screenAccess
-        let setup = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 552, height: 416),
+        let savedStep = defaults.object(forKey: "captureSetupStep") as? Int
+        let initialStep: CaptureSetupStep = firstRun && !permissionRecovery && CGPreflightScreenCaptureAccess()
+            ? CaptureSetupStep(resuming: savedStep ?? 0) : .screenAccess
+        let setup = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 568, height: 548),
                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
         setup.title = "Peeklo Setup"
         setup.isReleasedWhenClosed = false
-        setup.backgroundColor = WindowSurfaces.canvas
+        setup.isOpaque = false
+        setup.backgroundColor = .clear
         setup.delegate = self
         setup.contentView = NSHostingView(rootView: CaptureSetupView(
             library: library,
             initialStep: initialStep,
+            permissionRecovery: permissionRecovery,
             stepChanged: { if firstRun { defaults.set($0.rawValue, forKey: "captureSetupStep") } },
             complete: { [weak self] in self?.finishCaptureSetup() }
         ))
@@ -144,7 +161,39 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWi
         captureThumbnails.setHidden(true)
         window?.orderOut(nil)
         statusItem?.isVisible = false
-        showWindow()
+        let playIntro = CaptureIntro.shouldPlay(
+            firstRun: firstRun, seen: defaults.bool(forKey: "peekloIntroSeen"), savedStep: savedStep,
+            reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+            voiceOver: NSWorkspace.shared.isVoiceOverEnabled
+        )
+        if firstRun { defaults.set(true, forKey: "peekloIntroSeen") }
+        if playIntro, !permissionRecovery, let screen = setup.screen ?? NSScreen.main {
+            let intro = WelcomeWindow(screen: screen) { [weak self] in self?.revealSetup() }
+            welcome = intro
+            intro.alphaValue = 0
+            showWindow()
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.2
+                intro.animator().alphaValue = 1
+            }
+        } else { showWindow() }
+    }
+
+    private func revealSetup() {
+        guard let intro = welcome, let setup = setupWindow else { return }
+        welcome = nil
+        intro.skip = nil
+        intro.ignoresMouseEvents = true
+        setup.alphaValue = 0
+        setup.animationBehavior = .none
+        setup.makeKeyAndOrderFront(nil)
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : 0.24
+            intro.animator().alphaValue = 0
+            setup.animator().alphaValue = 1
+        } completionHandler: {
+            intro.close()
+        }
     }
 
     private func finishCaptureSetup() {
@@ -155,7 +204,10 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWi
 
     func windowWillClose(_ notification: Notification) {
         guard let closing = notification.object as? NSWindow, closing === setupWindow else { return }
+        welcome?.close()
+        welcome = nil
         setupWindow = nil
+        startPasteMonitorIfEnabled()
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             if hasCompletedSetup {
@@ -188,7 +240,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWi
 
     private func showWindow() {
         if let setupWindow {
-            setupWindow.makeKeyAndOrderFront(nil)
+            (welcome ?? setupWindow).makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             return
         }
@@ -204,14 +256,14 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWi
             main.browseAction = { [weak self] direction in self?.browseScreenshot(direction) == true }
             main.isReleasedWhenClosed = false
             main.minSize = NSSize(width: 460, height: 390)
-            main.isOpaque = true
-            main.backgroundColor = WindowSurfaces.canvas
+            main.isOpaque = false
+            main.backgroundColor = .clear
             let searchFocus = GallerySearchFocus()
             main.searchFocus = searchFocus
             let hosting = GalleryHostingView(rootView: GalleryView(
                 library: library, capture: { [weak self] in self?.capture() },
                 importImages: { [weak self] in self?.importImages() },
-                open: { [weak self] shot, origin in self?.showDetail(shot, from: origin) },
+                open: { [weak self] shot, thumbnail in self?.showDetail(shot, thumbnail: thumbnail) },
                 openCaptureSetup: { [weak self] in self?.showCaptureSetup() },
                 searchFocus: searchFocus
             ))
@@ -227,43 +279,36 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWi
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    private func showDetail(_ shot: Shot, from origin: GalleryOrigin? = nil) {
+    private func showDetail(_ shot: Shot, thumbnail: CGImage? = nil) {
         captureThumbnails.dismiss(shot.id)
-        let thumbnail: GalleryOrigin?
-        if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
-           let origin, let window, let hosting = window.contentView {
-            let frame = hosting.convert(window.convertFromScreen(origin.frame), from: nil)
-            let y = hosting.isFlipped ? frame.minY - hosting.bounds.minY : hosting.bounds.maxY - frame.maxY
-            thumbnail = GalleryOrigin(frame: CGRect(x: frame.minX - hosting.bounds.minX, y: y,
-                                                    width: frame.width, height: frame.height), image: origin.image)
-        } else {
-            thumbnail = nil
-        }
-        library.isMarkingUp = false
+        library.isMarkingUp = true
         library.presentationIDs = nil
-        let quickImage = thumbnail?.image ?? ShotFiles.cachedGalleryThumbnail(of: library.files.image(for: shot.id))
-        library.preview = ScreenshotPreview(id: shot.id, thumbnail: thumbnail, quickImage: quickImage,
-                                            navigationOrder: library.previewOrder(for: shot.id))
+        let quickImage = ShotFiles.cachedGalleryThumbnail(of: library.files.image(for: shot.id))
+        library.preview = ScreenshotPreview(id: shot.id, quickImage: quickImage,
+                                            navigationOrder: library.previewOrder(for: shot.id), openingImage: thumbnail,
+                                            openingVersion: library.galleryVersions[shot.id, default: 0])
         showWindow()
     }
 
     private func browseScreenshot(_ direction: ScreenshotNavigation) -> Bool {
-        guard let preview = library.preview, !library.isEditingScreenshot else { return false }
+        guard let preview = library.preview, !preview.closing, !preview.cropping, library.presentationIDs == nil else { return false }
         let available = Set(library.shots.map(\.id))
         let order = preview.navigationOrder.filter { available.contains($0) }
         if let id = direction.neighbor(of: preview.id, in: order) {
             captureThumbnails.dismiss(id)
             let quickImage = ShotFiles.cachedGalleryThumbnail(of: library.files.image(for: id))
-            library.preview = ScreenshotPreview(id: id, thumbnail: nil, quickImage: quickImage, navigationOrder: order)
+            library.preview = ScreenshotPreview(id: id, quickImage: quickImage, navigationOrder: order)
         }
         return true
     }
 
     private func closePreview() -> Bool {
         guard library.preview != nil, window?.attachedSheet == nil else { return false }
-        if library.isMarkingUp { library.isMarkingUp = false }
+        if library.preview?.closing == true { return true }
+        if library.preview?.cropping == true { library.preview?.cropping = false }
+        else if library.isMarkingUp { library.isMarkingUp = false }
         else if library.presentationIDs != nil { library.presentationIDs = nil }
-        else { library.preview = nil }
+        else { library.preview?.closing = true }
         return true
     }
 
@@ -281,6 +326,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWi
     private var canUseGallerySelection: Bool { canUseWindowCommands && library.preview == nil }
 
     @objc private func closeWindow() {
+        if welcome != nil { revealSetup(); return }
         if let setupWindow { setupWindow.performClose(nil); return }
         guard window?.attachedSheet == nil else { return }
         if !closePreview() { window?.performClose(nil) }
@@ -288,6 +334,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWi
 
     @objc private func copySelection() {
         if let preview = library.preview, canUseWindowCommands {
+            guard !preview.cropping else { return }
             library.copyImage(preview.id)
         } else if canUseGallerySelection && !library.selectedShots.isEmpty {
             library.copySelectedImages()
@@ -360,9 +407,25 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWi
         return keys[1] == kVK_ANSI_4 && keys[2] == Int(NSEvent.ModifierFlags.command.union(.shift).rawValue)
     }
 
+    private func ensureCaptureAccess() -> Bool {
+        guard CGPreflightScreenCaptureAccess() else {
+            showCaptureSetup(permissionRecovery: true)
+            return false
+        }
+        return true
+    }
+
+    private func captureContext(_ method: String) -> Shot.CaptureContext {
+        let app = NSWorkspace.shared.frontmostApplication
+        let name = library.privacyMode || app?.processIdentifier == ProcessInfo.processInfo.processIdentifier
+            ? nil : app?.localizedName
+        return .init(method: method, activeApp: name)
+    }
+
     @objc func capture() {
-        guard setupWindow == nil, !isCapturing else { return }
+        guard setupWindow == nil, !isCapturing, ensureCaptureAccess() else { return }
         isCapturing = true
+        var context = captureContext("Region")
         let thumbnailWindow = captureThumbnails.windowNumber
         captureThumbnails.setHidden(true)
         Task {
@@ -375,6 +438,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWi
                 isCapturing = false
                 if CaptureAccess.requiresPermission(error) {
                     captureThumbnails.setHidden(false)
+                    showCaptureSetup(permissionRecovery: true)
                 } else {
                     captureWithSystemSelector()
                 }
@@ -387,7 +451,10 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWi
             }
             do {
                 guard let selection = try await selectRegion(from: snapshots) else { return }
-                try saveCapturedImage(selection.image, displayFrame: selection.displayFrame)
+                if !library.privacyMode {
+                    context.display = NSScreen.screens.first { $0.frame == selection.displayFrame }?.localizedName
+                }
+                try saveCapturedImage(selection.image, displayFrame: selection.displayFrame, context: context)
             } catch {
                 showLibrary()
                 library.notice = error.localizedDescription
@@ -408,11 +475,12 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWi
         CaptureAccess.openSettings()
     }
 
-    private func saveCapturedImage(_ image: CGImage, displayFrame: CGRect? = nil) throws {
+    private func saveCapturedImage(_ image: CGImage, displayFrame: CGRect? = nil,
+                                   context: Shot.CaptureContext = .init(method: "Clipboard")) throws {
         let path = FileManager.default.temporaryDirectory.appendingPathComponent("Peeklo-\(UUID().uuidString).png")
         defer { try? FileManager.default.removeItem(at: path) }
         try RegionCapture.save(image, to: path)
-        if let shot = library.add([path], captured: true) { showCaptureThumbnail(for: shot, displayFrame: displayFrame) }
+        if let shot = library.add([path], captured: true, context: context) { showCaptureThumbnail(for: shot, displayFrame: displayFrame) }
         else { showLibrary() }
     }
 
@@ -443,11 +511,8 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWi
     }
 
     private func trashCaptureThumbnail(_ id: UUID) -> Bool {
-        if let shot = library.shots.first(where: { $0.id == id }), !library.trash(shot) {
-            showWindow()
-            return false
-        }
-        return true
+        guard let shot = library.shots.first(where: { $0.id == id }) else { return true }
+        return library.trash([shot], onFailure: { showWindow() }).contains(id)
     }
 
     private func dropFromClipboardBatch(_ ids: Set<UUID>) {
@@ -459,9 +524,10 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWi
     }
 
     @objc private func captureWithSystemSelector() {
-        guard setupWindow == nil, !isCapturing else { return }
+        guard setupWindow == nil, !isCapturing, ensureCaptureAccess() else { return }
         isCapturing = true
         captureThumbnails.setHidden(true)
+        let context = captureContext("macOS Selector")
         let wasWindowOpen = window?.isVisible == true
         window?.orderOut(nil)
         let path = FileManager.default.temporaryDirectory.appendingPathComponent("Peeklo-\(UUID().uuidString).png")
@@ -478,7 +544,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWi
                 defer { self.captureThumbnails.setHidden(false) }
                 self.isCapturing = false
                 self.systemCapture = nil
-                if FileManager.default.fileExists(atPath: path.path), let shot = self.library.add([path], captured: true) {
+                if FileManager.default.fileExists(atPath: path.path), let shot = self.library.add([path], captured: true, context: context) {
                     if wasWindowOpen { self.window?.orderFront(nil) }
                     self.showCaptureThumbnail(for: shot)
                 } else if status != 0 && status != 1 {
@@ -531,6 +597,8 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWi
     private func startPasteMonitorIfEnabled() {
         if hasCompletedSetup, UserDefaults.standard.bool(forKey: "capturePasteDismissalEnabled") {
             capturePasteMonitor.startIfAllowed()
+        } else {
+            capturePasteMonitor.stop()
         }
     }
 
@@ -541,11 +609,10 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWi
             capturePasteMonitor.stop()
         } else {
             defaults.set(true, forKey: "capturePasteDismissalEnabled")
-            if CGRequestListenEventAccess() {
+            if CGPreflightListenEventAccess() || CGRequestListenEventAccess() {
                 startPasteMonitorIfEnabled()
             } else {
-                let settings = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")!
-                NSWorkspace.shared.open(settings)
+                CaptureAccess.openInputSettings()
             }
         }
     }
@@ -611,6 +678,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWi
 }
 
 private final class GalleryHostingView: NSHostingView<GalleryView> {
+    override var isOpaque: Bool { false }
     override var acceptsFirstResponder: Bool { true }
 }
 

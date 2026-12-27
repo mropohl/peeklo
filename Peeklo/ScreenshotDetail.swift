@@ -1,5 +1,4 @@
 import AppKit
-import EventKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -7,157 +6,185 @@ struct ScreenshotDetail: View {
     @ObservedObject var library: LibraryController
     let id: UUID
     let dismiss: () -> Void
-    let thumbnail: GalleryOrigin?
+    let destination: CGRect?
+    var transitionImage: CGImage? = nil
+    let willClose: (Bool) -> Void
     let quickImage: CGImage?
     let willOpen: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.colorScheme) private var colorScheme
     @State private var image: CGImage?
     @State private var imageInfo: ShotFiles.ImageInfo?
-    @State private var expanded = false
+    @State private var opened = false
+    @State private var settled = false
+    @State private var leaving = false
+    @State private var landing: CGRect?
+    @State private var returnImage: CGImage?
+    private var movingImage: CGImage? { returnImage ?? transitionImage }
+    private var flightVisible: Bool {
+        guard !reduceMotion, movingImage != nil else { return false }
+        if leaving { return landing != nil }
+        return destination != nil && (!settled || (image == nil && quickImage == nil && !imageUnavailable && layoutDraft == nil))
+    }
+    private var revealed: Bool { !leaving && (opened || reduceMotion) }
     @State private var imageUnavailable = false
     @State private var showLoading = false
     @State private var copied = false
     @State private var savingImage = false
-    @State private var editingEvent = false
-    @State private var editingEmail = false
     @State private var toast: String?
-    @State private var workflow: Workflow?
-    @State private var showMore = false
-    @State private var pendingAction: (() -> Void)?
+    @State private var showingExtraction = false
     @State private var markup = InlineMarkupSession()
     @State private var layoutDraft: SavedLayout?
     @State private var reviewingOriginal = false
+    @State private var history = ScreenshotHistory()
+    @State private var confirmReset = false
 
-    private enum Workflow: String, Identifiable {
-        case extract, bug, reminder
-        var id: Self { self }
-    }
+    private var cropping: Bool { library.preview?.cropping == true }
 
     var body: some View {
         GeometryReader { geometry in
             if let shot = library.shots.first(where: { $0.id == id }) {
-                let markupActive = library.isMarkingUp
-                let composition = reviewingOriginal ? nil : layoutDraft
-                let tab: ScreenshotSidebarTabs.Tab = markupActive ? .markup : library.presentationIDs == nil ? .details : .layout
+                let markupActive = library.isMarkingUp && !cropping
+                let composition = reviewingOriginal || cropping ? nil : layoutDraft
                 let compact = geometry.size.width < 760
                 let layout = ScreenshotDetailLayout(size: geometry.size, toolbarHeight: WindowToolbarLayout.bottom)
-                let screenshot = image ?? quickImage
-                let initial = !expanded && !reduceMotion ? thumbnail?.frame : nil
-                let shadowOpacity = colorScheme == .dark ? 0.40 : 0.18
                 let marks = shot.markup ?? []
-                let drawing = screenshot.map { MarkupRender.Drawing(marks, size: CGSize(width: $0.width, height: $0.height)) }
-                let imageFrame = initial ?? screenshot.map {
-                    layout.fit(CGSize(width: $0.width, height: $0.height), markupBounds: drawing?.bounds)
-                } ?? layout.imageArea
+                let screenshot = image ?? quickImage
+                let source = screenshot.map { SourcePreview(image: $0, marks: marks, crop: cropping ? nil : shot.crop,
+                                                           layout: layout, cropping: cropping) }
+                let imageFrame = source?.frame ?? layout.imageArea
                 ZStack {
                     Color.clear.allowsHitTesting(false).accessibilityHidden(true)
-                    if initial == nil {
-                        ScreenshotCanvasCard()
+                    ScreenshotCanvasCard()
                             .frame(width: layout.canvas.width, height: layout.canvas.height)
                             .position(x: layout.canvas.midX, y: layout.canvas.midY)
-                            .transition(.opacity)
-                    }
-                    if let composition {
-                        InlinePresentation(library: library,
-                                           draft: Binding(get: { layoutDraft ?? composition }, set: { _ = saveLayout($0) }),
-                                           detailLayout: layout, tab: tab, markup: markup,
-                                           selectTab: { showTab($0, for: shot) }, reviewSource: { reviewOriginal(shot) }) {
-                            screenshotSidebar(shot)
-                        }
-                    } else if let image = screenshot {
-                        Image(decorative: image, scale: 1)
+                            .opacity(revealed ? 1 : 0)
+                    if composition == nil, let source {
+                        Image(decorative: source.image, scale: 1)
                             .resizable().interpolation(.high).scaledToFill()
                             .frame(width: imageFrame.width, height: imageFrame.height)
-                            .clipShape(.rect(cornerRadius: initial == nil ? 11 : 19))
-                            .shadow(color: .black.opacity(initial == nil ? shadowOpacity : 0), radius: 24, x: 0, y: 10)
+                            .clipped()
+                            .opacity(revealed && !flightVisible ? 1 : 0)
+                            .animation(nil, value: flightVisible)
                             .position(x: imageFrame.midX, y: imageFrame.midY)
                             .accessibilityLabel(shot.title)
-                    } else if imageUnavailable {
+                    } else if composition == nil && imageUnavailable {
                         ContentUnavailableView("Screenshot Unavailable", systemImage: "photo")
                             .frame(width: imageFrame.width, height: imageFrame.height)
                             .position(x: imageFrame.midX, y: imageFrame.midY)
-                    } else if showLoading {
+                    } else if composition == nil && showLoading && !flightVisible {
                         ProgressView()
                             .controlSize(.small)
                             .accessibilityLabel("Loading Screenshot")
                             .position(x: imageFrame.midX, y: imageFrame.midY)
                     }
-                    if composition == nil, initial == nil, let screenshot, let drawing {
-                        let localFrame = imageFrame.offsetBy(dx: -layout.canvas.minX, dy: -layout.canvas.minY)
+                    if composition == nil, let source {
+                        let localFrame = source.originalFrame.offsetBy(dx: -layout.canvas.minX, dy: -layout.canvas.minY)
                         Group {
                             if markupActive {
                                 InlineMarkupCanvas(session: markup, imageFrame: localFrame,
-                                                   imageSize: CGSize(width: screenshot.width, height: screenshot.height))
+                                                   imageSize: source.size,
+                                                   visibleCrop: shot.crop == nil ? nil : imageFrame.offsetBy(
+                                                       dx: -layout.canvas.minX, dy: -layout.canvas.minY))
                             } else if !marks.isEmpty {
                                 Canvas { context, _ in
-                                    context.withCGContext { drawing.draw(in: $0, imageFrame: localFrame) }
+                                    context.withCGContext { source.drawing.draw(in: $0, imageFrame: localFrame) }
                                 }
                                 .allowsHitTesting(false)
                                 .accessibilityHidden(true)
                             }
                         }
                         .frame(width: layout.canvas.width, height: layout.canvas.height)
+                        .mask {
+                            if shot.crop != nil && !cropping {
+                                Rectangle()
+                                    .frame(width: imageFrame.width, height: imageFrame.height)
+                                    .position(x: imageFrame.midX - layout.canvas.minX, y: imageFrame.midY - layout.canvas.minY)
+                            } else { Rectangle() }
+                        }
                         .clipShape(.rect(cornerRadius: 16))
+                        .opacity(revealed && !flightVisible ? 1 : 0)
+                        .animation(nil, value: flightVisible)
                         .position(x: layout.canvas.midX, y: layout.canvas.midY)
                     }
-                    if initial == nil, let toast {
-                        canvasFeedback(toast, in: layout.canvas)
-                    }
-                    if initial == nil, composition == nil {
-                        let frame = layout.metadata
-                        VStack(spacing: 10) {
-                            ScreenshotSidebarTabs(selection: markupActive ? .markup : .details) { showTab($0, for: shot) }
-                            if reviewingOriginal {
-                                Button("Return to Layout Markup") {
-                                    reviewingOriginal = false
-                                    startMarkup(shot)
-                                }
-                                .buttonStyle(.glass)
-                            }
-                            Group {
-                                if markupActive {
-                                    InlineMarkupTools(session: markup)
-                                } else {
-                                    screenshotSidebar(shot)
-                                }
-                            }
-                            .frame(maxHeight: .infinity)
+                    inspector(for: shot, layout: layout)
+                        .allowsHitTesting(revealed && !flightVisible)
+                    if landing == nil {
+                        if cropping, let source {
+                            CanvasCrop(imageFrame: imageFrame.offsetBy(dx: -layout.canvas.minX, dy: -layout.canvas.minY),
+                                       pixels: imageInfo.map { CGSize(width: $0.width, height: $0.height) } ?? source.size,
+                                       crop: shot.crop, cancel: { library.preview?.cropping = false },
+                                       apply: applyCrop)
+                                .frame(width: layout.canvas.width, height: layout.canvas.height)
+                                .position(x: layout.canvas.midX, y: layout.canvas.midY)
+                        } else if let toast {
+                            canvasFeedback(toast, in: layout.canvas)
+                                .transition(.opacity.combined(with: .offset(y: 7)))
                         }
-                            .frame(width: frame.width, height: frame.height, alignment: .top)
-                            .position(x: frame.midX, y: frame.midY)
-                            .transition(.opacity)
                     }
+                }
+                .overlay {
+                    if !reduceMotion, let tile = landing ?? destination, let transitionImage = movingImage {
+                        ScreenshotFlight(image: transitionImage, tile: tile, layout: layout,
+                                         composed: composition != nil, expanded: revealed)
+                            .opacity(flightVisible ? 1 : 0)
+                            .animation(nil, value: flightVisible)
+                    }
+                }
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: toast)
+                .task(id: library.preview?.closing) {
+                    guard library.preview?.closing == true, library.preview?.id == id, !leaving else { return }
+                    let viewport = CGRect(origin: .zero, size: geometry.size)
+                    let visible = destination.flatMap { viewport.intersects($0) ? $0 : nil }
+                    if !reduceMotion, visible != nil, transitionImage == nil {
+                        // Back can arrive before the last slider or markup change has rendered.
+                        returnImage = await library.galleryImage(for: id)
+                        guard !Task.isCancelled, library.preview?.id == id else { return }
+                        await Task.yield()
+                    }
+                    returnToGallery(target: movingImage == nil ? nil : visible)
                 }
                 .overlay(alignment: .top) {
                     detailToolbar(shot, compact: compact)
+                        .opacity(revealed ? 1 : 0)
+                        .offset(y: revealed ? 0 : -5)
+                        .animation(reduceMotion ? nil : .easeOut(duration: revealed ? 0.14 : 0.10)
+                            .delay(revealed ? 0.025 : 0), value: revealed)
                 }
-                .sheet(item: $workflow) { action in
-                    switch action {
-                    case .extract:
-                        ExtractReview(url: library.files.image(for: shot.id))
-                    case .bug:
-                        BugReview(library: library, shot: shot)
-                    case .reminder:
-                        ReminderReview(shot: shot) { toast = "Reminder added." }
-                    }
+                .allowsHitTesting(library.preview?.closing != true)
+                .sheet(isPresented: $showingExtraction) {
+                    ExtractReview(url: library.files.image(for: shot.id))
                 }
-                .sheet(isPresented: $editingEmail) {
-                    EmailReview(gmail: library.gmail, initialSubject: shot.title)
-                }
-                .sheet(isPresented: $editingEvent) {
-                    EventReview(initialTitle: shot.title) {
-                        toast = "Added to Calendar"
-                    }
-                }
-
             }
         }
         .onChange(of: library.isMarkingUp) { _, active in
             if !active { markup.end(); reviewingOriginal = false }
         }
+        .alert("Reset Markup?", isPresented: $confirmReset) {
+            Button("Cancel", role: .cancel) {}
+            Button("Reset", role: .destructive) { resetEdits() }
+        } message: {
+            Text("This clears the crop and all marks on this screenshot, including redactions. Layout and background stay unchanged. You can undo until you close this screenshot.")
+        }
         .onDisappear { markup.end() }
-        .task(id: id) { restoreLayout() }
+        .task(id: opened) {
+            // Offscreen windows can suspend animation completion callbacks.
+            guard opened, !settled else { return }
+            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+            settled = true
+        }
+        .task(id: leaving) {
+            // A hidden window can stop rendering before SwiftUI reports animation completion.
+            guard leaving else { return }
+            do { try await Task.sleep(for: .milliseconds(320)) } catch { return }
+            finishReturnIfNeeded()
+        }
+        .task(id: id) {
+            guard library.preview?.id == id else { return }
+            restoreLayout()
+            if library.isMarkingUp, let shot = library.shots.first(where: { $0.id == id }) {
+                startMarkup(shot)
+            }
+        }
         .task(id: copied) {
             guard copied else { return }
             do { try await Task.sleep(for: .seconds(2)) } catch { return }
@@ -179,12 +206,18 @@ struct ScreenshotDetail: View {
                 guard !Task.isCancelled else { return (nil, nil) }
                 return (ShotFiles.thumbnail(of: url, maxSize: 5_120), ShotFiles.imageInfo(of: url))
             }
-            if thumbnail != nil && !reduceMotion {
-                try? await Task.sleep(for: .milliseconds(24))
-                guard !Task.isCancelled else { load.cancel(); return }
+            if !reduceMotion {
+                try? await Task.sleep(for: .milliseconds(16))
+                guard !Task.isCancelled, !leaving else { load.cancel(); return }
                 willOpen()
-                withAnimation(.spring(response: 0.40, dampingFraction: 0.90)) { expanded = true }
-                try? await Task.sleep(for: .milliseconds(145))
+                withAnimation(ScreenshotFlight.motion, completionCriteria: .logicallyComplete) {
+                    opened = true
+                } completion: {
+                    settled = true
+                }
+            } else {
+                settled = true
+                opened = true
             }
             let (loaded, info) = await withTaskCancellationHandler {
                 await load.value
@@ -195,31 +228,55 @@ struct ScreenshotDetail: View {
             image = loaded
             imageInfo = info
             imageUnavailable = loaded == nil && quickImage == nil
+            if imageUnavailable && layoutDraft == nil { library.isMarkingUp = false }
             showLoading = false
-            expanded = true
         }
     }
 
     private func closeDetail() {
+        if library.shots.contains(where: { $0.id == id }) {
+            library.preview?.closing = true
+        } else {
+            finishClosing()
+        }
+    }
+
+    private func returnToGallery(target: CGRect?) {
+        guard !reduceMotion else { finishClosing(); return }
+        willClose(target != nil)
+        withAnimation(target == nil ? .easeOut(duration: 0.16) : ScreenshotFlight.motion, completionCriteria: .logicallyComplete) {
+            landing = target
+            leaving = true
+        } completion: {
+            finishReturnIfNeeded()
+        }
+    }
+
+    private func finishReturnIfNeeded() {
+        guard library.preview?.id == id, library.preview?.closing == true else { return }
+        finishClosing()
+    }
+
+    private func finishClosing() {
         markup.end()
         library.isMarkingUp = false
         library.presentationIDs = nil
         dismiss()
     }
 
-    private func showTab(_ tab: ScreenshotSidebarTabs.Tab, for shot: Shot) {
-        switch tab {
-        case .details:
-            reviewingOriginal = false
-            library.presentationIDs = nil
-            library.isMarkingUp = false
-        case .markup:
-            beginMarkup(shot)
-        case .layout:
-            reviewingOriginal = false
-            library.isMarkingUp = false
-            if layoutDraft == nil, !saveLayout(SavedLayout(screenshots: [shot.id])) { return }
-            library.presentationIDs = layoutDraft?.screenshots
+    private func inspector(for shot: Shot, layout: ScreenshotDetailLayout) -> some View {
+        // An untouched screenshot has no saved composition until a layout control changes.
+        let draft = Binding(get: { layoutDraft ?? SavedLayout(screenshots: [shot.id]) },
+                            set: { _ = saveLayout($0) })
+        return InlinePresentation(library: library, draft: draft, detailLayout: layout, revealed: revealed,
+                                  previewThumbnail: destination == nil ? nil : movingImage, flightVisible: flightVisible,
+                                  hasLayout: layoutDraft != nil, reviewingOriginal: reviewingOriginal,
+                                  cropping: cropping, crop: image == nil || layoutDraft?.screenshots.contains(id) == false ? nil : { library.preview?.cropping = true },
+                                  activateMarkup: { beginMarkup(shot) },
+                                  returnToLayout: { reviewingOriginal = false; startMarkup(shot) },
+                                  markup: markup, markupActions: editControls, extract: imageUnavailable ? nil : { showingExtraction = true },
+                                  reviewSource: { reviewOriginal(shot) }) {
+            ScreenshotFileInfo(shot: shot, info: imageInfo, folder: library.folderName(for: shot.category))
         }
     }
 
@@ -236,16 +293,12 @@ struct ScreenshotDetail: View {
 
     private func startMarkup(_ shot: Shot) {
         library.presentationIDs = nil
-        if let layoutDraft, !reviewingOriginal {
-            markup.begin(marks: layoutDraft.marks ?? [], redact: library.privacyMode) { marks in
-                guard var updated = self.layoutDraft else { return false }
-                updated.marks = marks
-                return saveLayout(updated)
-            }
-        } else {
-            markup.begin(marks: shot.markup ?? [], redact: library.privacyMode) { [weak library] marks in
-                library?.saveMarkup(marks, for: shot.id) == true
-            }
+        let marks = reviewingOriginal || layoutDraft == nil ? shot.markup : layoutDraft?.marks
+        markup.begin(marks: marks ?? [], redact: library.privacyMode) { marks in
+            var updated = self.currentEdits
+            if self.layoutDraft != nil && !self.reviewingOriginal { updated.overlay = marks }
+            else { updated.source = marks }
+            return self.commitEdits(updated)
         }
         library.isMarkingUp = true
     }
@@ -253,26 +306,85 @@ struct ScreenshotDetail: View {
     private func restoreLayout() {
         do {
             layoutDraft = try library.savedLayout(for: id)
-            if let ids = library.presentationIDs {
-                var draft = layoutDraft ?? SavedLayout(screenshots: ids)
-                if draft.screenshots != ids {
-                    draft.screenshots = ids
-                    draft.spans = draft.spans.filter { ids.contains($0.key) }
-                }
-                if ids.count > 1 && layoutDraft == nil { draft.appearance.arrangement = .grid }
-                if !saveLayout(draft) { library.presentationIDs = nil }
-            }
         } catch {
             library.presentationIDs = nil
             library.notice = "Peeklo couldn’t reopen the saved layout. \(error.localizedDescription)"
         }
     }
 
+    private var editControls: InspectorActions {
+        InspectorActions(undo: { applyHistory(redo: false) }, redo: { applyHistory(redo: true) },
+                         canUndo: history.undoTarget != nil || !currentEdits.source.isEmpty || !currentEdits.overlay.isEmpty,
+                         canRedo: history.redoTarget != nil, canReset: currentEdits != .init(),
+                         reset: { confirmReset = true })
+    }
+
+    private var currentEdits: ScreenshotHistory.Change {
+        let shot = library.shots.first { $0.id == id }
+        return .init(source: shot?.markup ?? [], overlay: layoutDraft?.marks ?? [], crop: shot?.crop)
+    }
+
+    private func applyCrop(_ crop: CGRect?) {
+        var updated = currentEdits
+        updated.crop = crop
+        if commitEdits(updated) { library.preview?.cropping = false }
+    }
+
+    private func resetEdits() {
+        guard commitEdits(.init()) else { return }
+        markup.synchronize([])
+        toast = "Markup reset"
+    }
+
+    private func applyHistory(redo: Bool) {
+        let before = currentEdits
+        let target = redo ? history.redoTarget : history.undoTarget
+        var updated = target ?? before
+        if target == nil {
+            // Saved marks can also be undone after reopening a screenshot.
+            guard !redo else { return }
+            if !updated.overlay.isEmpty && (!reviewingOriginal || updated.source.isEmpty) {
+                updated.overlay.removeLast()
+            } else if !updated.source.isEmpty {
+                updated.source.removeLast()
+            } else { return }
+        }
+        guard commitEdits(updated, record: false) else { return }
+        if target == nil { history.removedSavedMark(before: before, after: updated) }
+        else { history.didApply(redo: redo) }
+        if library.isMarkingUp {
+            markup.synchronize(layoutDraft != nil && !reviewingOriginal ? updated.overlay : updated.source)
+        }
+        toast = nil
+    }
+
+    private func commitEdits(_ updated: ScreenshotHistory.Change, record: Bool = true) -> Bool {
+        let before = currentEdits
+        let previous = layoutDraft
+        if before.overlay != updated.overlay {
+            guard var draft = layoutDraft else { return false }
+            draft.marks = updated.overlay
+            guard saveLayout(draft) else { return false }
+        }
+        if (before.source != updated.source || before.crop != updated.crop) &&
+            !library.saveSourceEdits(updated.source, crop: updated.crop, for: id) {
+            if before.overlay != updated.overlay { _ = saveLayout(previous) }
+            return false
+        }
+        if record { history.record(from: before, to: updated) }
+        return true
+    }
+
     @discardableResult
-    private func saveLayout(_ draft: SavedLayout) -> Bool {
+    private func saveLayout(_ draft: SavedLayout?) -> Bool {
         do {
             try library.layouts.save(draft, for: id)
+            if library.isMarkingUp && !reviewingOriginal && (layoutDraft == nil) != (draft == nil) {
+                markup.synchronize(draft == nil ? currentEdits.source : draft?.marks ?? [])
+            }
             layoutDraft = draft
+            library.refreshThumbnail(id)
+            if library.presentationIDs != nil { library.presentationIDs = draft?.screenshots }
             return true
         } catch {
             library.notice = "The layout couldn’t be saved. \(error.localizedDescription)"
@@ -283,7 +395,7 @@ struct ScreenshotDetail: View {
     private func detailToolbar(_ shot: Shot, compact: Bool) -> some View {
         ScreenshotDetailToolbar(title: shot.title, back: closeDetail) {
             actions(shot, compact: compact)
-                .disabled(image == nil && quickImage == nil && !imageUnavailable)
+                .disabled(cropping || (image == nil && quickImage == nil && !imageUnavailable))
         }
     }
 
@@ -301,30 +413,10 @@ struct ScreenshotDetail: View {
     }
 
     private func actions(_ shot: Shot, compact: Bool) -> some View {
-        HStack(spacing: 8) {
-            GlassControls {
-                if !imageUnavailable {
-                    GlassControl(title: "Text", symbol: "text.viewfinder", iconOnly: true) { workflow = .extract }
-                    GlassControl(title: "More Screenshot Actions", symbol: "ellipsis", iconOnly: true) { showMore.toggle() }
-                        .popover(isPresented: $showMore, arrowEdge: .bottom) { moreActions(shot) }
-                }
-                GlassControl(title: "Move to Trash", symbol: "trash", iconOnly: true) {
-                    if library.trash(shot) { closeDetail() }
-                }
-            }
-            if !reviewingOriginal && (!imageUnavailable || layoutDraft != nil) {
-                ScreenshotExportControls(compact: compact, copied: copied, saving: savingImage,
-                                         copy: { copy(shot) }, save: { save(shot) })
-            }
-        }
-    }
-
-    private func screenshotSidebar(_ shot: Shot) -> some View {
-        ScrollView {
-            ScreenshotFileInfo(shot: shot, info: imageInfo, folder: library.folderName(for: shot.category))
-        }
-        .scrollIndicators(.automatic)
-        .defaultScrollAnchor(.top)
+        ScreenshotExportControls(compact: compact, copied: copied, saving: savingImage,
+                                 showExport: !reviewingOriginal && (!imageUnavailable || layoutDraft != nil),
+                                 copy: { copy(shot) }, save: { save(shot) },
+                                 trash: { if library.trash(shot) { closeDetail() } })
     }
 
     private func copy(_ shot: Shot) {
@@ -351,7 +443,7 @@ struct ScreenshotDetail: View {
             panel.allowedContentTypes = [.png]
             if layoutDraft != nil { panel.nameFieldStringValue = "Edited Screenshot.png" }
             else if library.hasRedactions(shot) { panel.nameFieldStringValue = "Redacted Screenshot.png" }
-            else if shot.markup?.isEmpty == false { panel.nameFieldStringValue = "Edited Screenshot.png" }
+            else if shot.crop != nil || shot.markup?.isEmpty == false { panel.nameFieldStringValue = "Edited Screenshot.png" }
             else { panel.nameFieldStringValue = "Screenshot.png" }
             guard await panel.begin() == .OK, let destination = panel.url else { return }
             do {
@@ -360,72 +452,121 @@ struct ScreenshotDetail: View {
             } catch { library.notice = error.localizedDescription }
         }
     }
+}
 
-    private func moreActions(_ shot: Shot) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-            moreAction("Draft Bug Report…") { workflow = .bug }
-            moreAction("Remind Me…") { workflow = .reminder }
-            moreAction("Add to Calendar…") { editingEvent = true }
-            if library.gmail.hasClient {
-                moreAction("Draft in Gmail…") { editingEmail = true }
+// Keep markup in original image coordinates even when only a crop is visible.
+private struct SourcePreview {
+    let image: CGImage
+    let size: CGSize
+    let frame: CGRect
+    let originalFrame: CGRect
+    let drawing: MarkupRender.Drawing
+
+    init(image: CGImage, marks: [ImageMark], crop: CGRect?, layout: ScreenshotDetailLayout,
+         cropping: Bool) {
+        let size = CGSize(width: image.width, height: image.height)
+        self.size = size
+        drawing = MarkupRender.Drawing(marks, size: size)
+        if let crop {
+            let region = ScreenshotCrop.pixels(crop, size: size)
+            if let clipped = image.cropping(to: region) {
+                self.image = clipped
+                frame = layout.fit(region.size)
+                let scale = frame.width / region.width
+                originalFrame = CGRect(x: frame.minX - region.minX * scale, y: frame.minY - region.minY * scale,
+                                       width: size.width * scale, height: size.height * scale)
+                return
             }
         }
-        .buttonStyle(.borderless)
-        .padding(12)
-        .frame(width: 178, alignment: .leading)
-        .onDisappear {
-            guard let action = pendingAction else { return }
-            pendingAction = nil
-            DispatchQueue.main.async(execute: action)
+        self.image = image
+        if cropping {
+            let area = layout.canvas.insetBy(dx: 18, dy: 52)
+            let scale = min(area.width / size.width, area.height / size.height)
+            frame = CGRect(x: area.midX - size.width * scale / 2, y: area.midY - size.height * scale / 2,
+                           width: size.width * scale, height: size.height * scale)
+        } else {
+            frame = layout.fit(size, markupBounds: drawing.bounds)
         }
+        originalFrame = frame
     }
+}
 
-    private func moreAction(_ title: String, action: @escaping () -> Void) -> some View {
-        Button {
-            pendingAction = action
-            showMore = false
-        } label: {
-            Text(title)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(.rect)
-        }
+// The same flattened image travels both ways. The live editor keeps its final geometry.
+private struct ScreenshotFlight: View {
+    static let motion = Animation.spring(duration: 0.22, bounce: 0.12)
+    let image: CGImage
+    let tile: CGRect
+    let layout: ScreenshotDetailLayout
+    let composed: Bool
+    let expanded: Bool
+
+    var body: some View {
+        let area = composed ? layout.canvas.insetBy(dx: 20, dy: 20) : layout.imageArea
+        let scale = min(area.width / CGFloat(image.width), area.height / CGFloat(image.height))
+        let frame = expanded ? CGRect(x: area.midX - CGFloat(image.width) * scale / 2,
+                                      y: area.midY - CGFloat(image.height) * scale / 2,
+                                      width: CGFloat(image.width) * scale, height: CGFloat(image.height) * scale) : tile
+        // Interpolate the bitmap and its clipping window separately, keeping the aspect ratio fixed.
+        let zoom = expanded ? scale : max(tile.width / CGFloat(image.width), tile.height / CGFloat(image.height))
+        Image(decorative: image, scale: 1)
+            .resizable().interpolation(.high)
+            .frame(width: CGFloat(image.width) * zoom, height: CGFloat(image.height) * zoom)
+            .frame(width: frame.width, height: frame.height)
+            .clipShape(.rect(cornerRadius: expanded ? 0 : 22))
+            .position(x: frame.midX, y: frame.midY)
+            .animation(Self.motion, value: expanded)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
+}
 
+private struct EditorSurface: View {
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let tint = scheme == .dark ? Color.white.opacity(0.05) : Color.black.opacity(0.035)
+        RoundedRectangle(cornerRadius: 16)
+            .fill(tint)
+            .strokeBorder(.primary.opacity(0.08), lineWidth: 0.5)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
 }
 
 private struct ScreenshotCanvasCard: View {
+    @Environment(\.colorScheme) private var scheme
+
     var body: some View {
-        Canvas { context, size in
-            let spacing: CGFloat = 16
-            let radius: CGFloat = 0.8
-            let dots = Path { path in
-                for y in stride(from: spacing / 2, to: size.height, by: spacing) {
-                    for x in stride(from: spacing / 2, to: size.width, by: spacing) {
-                        path.addEllipse(in: CGRect(x: x - radius, y: y - radius, width: 2 * radius, height: 2 * radius))
+        EditorSurface()
+            .overlay {
+                Canvas { context, size in
+                    let spacing: CGFloat = 16
+                    let radius: CGFloat = 0.85
+                    var dots = Path()
+                    for y in stride(from: spacing / 2, to: size.height, by: spacing) {
+                        for x in stride(from: spacing / 2, to: size.width, by: spacing) {
+                            dots.addEllipse(in: CGRect(x: x - radius, y: y - radius,
+                                                       width: 2 * radius, height: 2 * radius))
+                        }
                     }
+                    context.fill(dots, with: .color(.primary.opacity(scheme == .dark ? 0.18 : 0.14)))
                 }
+                .clipShape(.rect(cornerRadius: 16))
             }
-            context.fill(dots, with: .color(.primary.opacity(0.22)))
-        }
-        .modifier(ScreenshotDetailCard())
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 
 struct ScreenshotDetailToolbar<Actions: View>: View {
     let title: String
-    var backDisabled = false
     let back: () -> Void
     @ViewBuilder let actions: () -> Actions
 
     var body: some View {
         WindowToolbar(inset: WindowToolbarLayout.sideInset) {
             HStack(spacing: 8) {
-                GlassControls {
-                    GlassControl(title: "Back", symbol: "chevron.left", iconOnly: true, action: back)
-                        .disabled(backDisabled)
-                }
+                ToolbarBackButton(title: "Back to Gallery", action: back)
                 Text(title)
                     .peekloTitle()
                     .lineLimit(1)
@@ -438,99 +579,74 @@ struct ScreenshotDetailToolbar<Actions: View>: View {
     }
 }
 
-struct ScreenshotSidebarTabs: NSViewRepresentable {
-    enum Tab: String, CaseIterable {
-        case details = "Details"
-        case markup = "Markup"
-        case layout = "Layout"
-    }
-
-    let selection: Tab
-    let select: (Tab) -> Void
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
-
-    func makeNSView(context: Context) -> NSSegmentedControl {
-        let control = NSSegmentedControl(labels: Tab.allCases.map(\.rawValue), trackingMode: .selectOne,
-                                         target: context.coordinator, action: #selector(Coordinator.changeSelection(_:)))
-        control.segmentDistribution = .fillEqually
-        control.setAccessibilityLabel("Screenshot Sidebar")
-        return control
-    }
-
-    func updateNSView(_ control: NSSegmentedControl, context: Context) {
-        context.coordinator.tabs = self
-        control.isEnabled = isEnabled
-        control.selectedSegment = Tab.allCases.firstIndex(of: selection) ?? 0
-    }
-
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSSegmentedControl, context: Context) -> CGSize? {
-        guard let width = proposal.width, width.isFinite else { return nil }
-        return CGSize(width: width, height: nsView.intrinsicContentSize.height)
-    }
-
-    final class Coordinator: NSObject {
-        var tabs: ScreenshotSidebarTabs
-
-        init(_ tabs: ScreenshotSidebarTabs) { self.tabs = tabs }
-
-        @objc func changeSelection(_ control: NSSegmentedControl) {
-            let index = control.selectedSegment
-            guard Tab.allCases.indices.contains(index) else { return }
-            // Let the SwiftUI selection drive the control if the requested tab cannot open.
-            control.selectedSegment = Tab.allCases.firstIndex(of: tabs.selection) ?? 0
-            tabs.select(Tab.allCases[index])
-        }
-    }
-}
-
 struct ScreenshotExportControls: View {
     let compact: Bool
     var copied = false
     var saving = false
+    let showExport: Bool
     let copy: () -> Void
     let save: () -> Void
+    let trash: () -> Void
 
     var body: some View {
-        GlassControls {
-            GlassControl(title: copied ? "Copied" : "Copy", symbol: copied ? "checkmark" : "document.on.document",
-                         iconOnly: compact, tooltip: "Copy PNG", action: copy)
-            GlassControl(title: "Save…", symbol: "square.and.arrow.down", iconOnly: compact,
-                         tooltip: "Save as PNG", action: save)
-                .disabled(saving)
+        GlassControls(iconEdges: showExport ? (compact ? .horizontal : .trailing) : []) {
+            if showExport {
+                GlassControl(title: copied ? "Copied" : "Copy", symbol: copied ? "checkmark" : "document.on.document",
+                             iconOnly: compact, tooltip: "Copy PNG", action: copy)
+                GlassControl(title: "Save…", symbol: "square.and.arrow.down", iconOnly: compact,
+                             tooltip: "Save as PNG", action: save)
+                    .disabled(saving)
+            }
+            GlassControl(title: "Move to Trash", symbol: "trash", iconOnly: true, role: .destructive, action: trash)
         }
     }
+}
+
+struct InspectorActions {
+    var undo: (() -> Void)? = nil
+    var redo: (() -> Void)? = nil
+    var canUndo = false
+    var canRedo = false
+    let canReset: Bool
+    let reset: () -> Void
 }
 
 struct ScreenshotInspectorCard<Content: View>: View {
     let title: String
+    var actions: InspectorActions? = nil
     @ViewBuilder let content: () -> Content
+
+    private func icon(_ name: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 12, weight: .medium))
+                .frame(width: 24, height: 24)
+                .glassEffect(.regular.interactive(), in: .circle)
+                .contentShape(.circle)
+        }
+        .buttonStyle(.plain).help(name).accessibilityLabel(name)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title).peekloTitle(size: 14).accessibilityAddTraits(.isHeader)
+            HStack(spacing: 2) {
+                Text(title).peekloHeadline().accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 2)
+                if let actions {
+                    if let undo = actions.undo, let redo = actions.redo {
+                        icon("Undo", "arrow.uturn.backward", undo)
+                            .keyboardShortcut("z", modifiers: .command).disabled(!actions.canUndo)
+                        icon("Redo", "arrow.uturn.forward", redo)
+                            .keyboardShortcut("z", modifiers: [.command, .shift]).disabled(!actions.canRedo)
+                    }
+                    icon("Reset \(title)", "arrow.counterclockwise", actions.reset)
+                        .disabled(!actions.canReset)
+                }
+            }
             content()
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .modifier(ScreenshotDetailCard())
-    }
-}
-
-private struct ScreenshotDetailCard: ViewModifier {
-    @Environment(\.displayScale) private var displayScale
-
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 16)
-        content
-            .background(Color(nsColor: WindowSurfaces.inspector), in: shape)
-            .clipShape(shape)
-            .overlay {
-                shape.strokeBorder(Color(nsColor: .separatorColor).opacity(0.5), lineWidth: 1 / displayScale)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
+        .background { EditorSurface() }
     }
 }
 
@@ -540,25 +656,44 @@ private struct ScreenshotFileInfo: View {
     let folder: String
 
     var body: some View {
-        rows
-            .modifier(ScreenshotDetailCard())
-            .accessibilityLabel("Screenshot Information")
-    }
-
-    private var rows: some View {
-        Grid(alignment: Alignment(horizontal: .leading, vertical: .firstTextBaseline), horizontalSpacing: 12, verticalSpacing: 12) {
-            row(dateLabel, shot.capturedAt.formatted(date: .abbreviated, time: .shortened))
-            if let info {
-                row("Dimensions", "\(info.width) × \(info.height) px")
-                if let size = info.size { row("Size", ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file)) }
+        VStack(spacing: 10) {
+            ScreenshotInspectorCard(title: "Details") {
+                if let info {
+                    row("Dimensions", "\(info.width) × \(info.height) px")
+                    if let size = info.size {
+                        row("Size", ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))
+                    }
+                }
+                row("Format", "PNG")
+                if let colors = shot.colors, !colors.isEmpty {
+                    HStack {
+                        Text("Colors").foregroundStyle(.secondary)
+                        Spacer()
+                        ForEach(colors.prefix(5), id: \.self) { color in
+                            Circle().fill(color.swatch)
+                                .overlay(Circle().strokeBorder(.primary.opacity(0.2)))
+                                .frame(width: 14, height: 14)
+                                .help(color.rawValue.capitalized)
+                                .accessibilityLabel(color.rawValue.capitalized)
+                        }
+                    }
+                }
+                Divider()
+                if let context = shot.captureContext {
+                    row("Method", context.method)
+                    if let app = context.activeApp { row("Active App", app) }
+                    if let display = context.display { row("Display", display) }
+                }
+                row(dateLabel, shot.capturedAt.formatted(date: .abbreviated, time: .shortened))
             }
-            row("Format", "PNG")
-            row("Folder", folder)
-            row("Tags", shot.tags.flatMap { $0.isEmpty ? nil : $0.joined(separator: ", ") } ?? "—")
+            ScreenshotInspectorCard(title: "Library") {
+                row("Folder", folder)
+                if let tags = shot.tags, !tags.isEmpty {
+                    row("Tags", tags.joined(separator: ", "))
+                }
+            }
         }
-        .font(.system(size: 14))
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .textSelection(.enabled)
     }
 
     private var dateLabel: String {
@@ -567,158 +702,19 @@ private struct ScreenshotFileInfo: View {
     }
 
     private func row(_ label: String, _ value: String) -> some View {
-        GridRow(alignment: .firstTextBaseline) {
-            Text(label).foregroundStyle(.secondary).fixedSize(horizontal: true, vertical: false)
-            Text(value)
-                .fontWeight(.medium)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .accessibilityElement(children: .combine)
-    }
-}
-
-private struct EmailReview: View {
-    @ObservedObject var gmail: GmailConnection
-    let initialSubject: String
-    @Environment(\.dismiss) private var dismiss
-    @State private var recipient = ""
-    @State private var subject = ""
-    @State private var message = ""
-    @State private var error: String?
-    @State private var showGmailSettings = false
-    @State private var savedAccount: String?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 11) {
-            if let savedAccount {
-                Label("Saved to Gmail Drafts", systemImage: "checkmark.circle.fill").font(.headline)
-                Text(savedAccount).foregroundStyle(.secondary)
-                HStack {
-                    Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
-                    Spacer()
-                    if let url = GmailProtocol.draftsURL(email: savedAccount) {
-                        Button("Open Gmail Drafts") { NSWorkspace.shared.open(url) }.buttonStyle(.glassProminent)
-                    }
-                }
-            } else {
-                Text("Email draft").peekloTitle(size: 22)
-                if let email = gmail.accountEmail { Text(email).font(.caption).foregroundStyle(.secondary) }
-                TextField("To (optional)", text: $recipient).textFieldStyle(.roundedBorder).disabled(gmail.saving)
-                TextField("Subject", text: $subject).textFieldStyle(.roundedBorder).disabled(gmail.saving)
-                TextEditor(text: $message).frame(minHeight: 132).padding(5)
-                    .background(.primary.opacity(0.06), in: .rect(cornerRadius: 8))
-                    .accessibilityLabel("Email body").disabled(gmail.saving)
-                if let error = error ?? gmail.issue { Text(error).font(.caption).foregroundStyle(.orange) }
-                HStack {
-                    Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).disabled(gmail.saving)
-                    Spacer()
-                    Button("Copy Body") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(message, forType: .string)
-                    }.disabled(message.isEmpty)
-                    if gmail.accountEmail == nil {
-                        if gmail.hasClient {
-                            Button(gmail.signingIn ? "Signing in…" : "Sign in with Google") { gmail.connect() }
-                                .buttonStyle(.glassProminent).disabled(gmail.signingIn)
-                        } else {
-                            Button("Gmail…") { showGmailSettings = true }.buttonStyle(.glassProminent)
-                        }
-                    } else {
-                        Button(gmail.saving ? "Saving…" : "Save to Gmail Drafts", action: save)
-                            .buttonStyle(.glassProminent).disabled(gmail.saving || (subject.isEmpty && message.isEmpty && recipient.isEmpty))
-                    }
-                }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                Text(label).foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+                Text(value).monospacedDigit()
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(label).foregroundStyle(.secondary)
+                Text(value).monospacedDigit().fixedSize(horizontal: false, vertical: true)
             }
         }
-        .buttonStyle(.glass)
-        .padding(19).frame(width: 480)
-        .onAppear { subject = initialSubject }
-        .sheet(isPresented: $showGmailSettings) { GmailSettings(gmail: gmail) }
-    }
-
-    private func save() {
-        guard let email = gmail.accountEmail else { return }
-        error = nil
-        Task {
-            do {
-                _ = try await gmail.saveDraft(recipient: recipient, subject: subject, body: message)
-                savedAccount = email
-            } catch { self.error = error.localizedDescription }
-        }
-    }
-}
-
-private struct EventReview: View {
-    let initialTitle: String
-    let added: () -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var title = ""
-    @State private var location = ""
-    @State private var start = Date.now
-    @State private var end = Date.now.addingTimeInterval(3600)
-    @State private var saving = false
-    @State private var error: String?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Add to Calendar").peekloTitle(size: 22)
-            TextField("Event title", text: $title).textFieldStyle(.roundedBorder)
-            TextField("Location", text: $location).textFieldStyle(.roundedBorder)
-            DatePicker("Starts", selection: $start)
-            DatePicker("Ends", selection: $end, in: start...)
-            if let error { Text(error).font(.caption).foregroundStyle(.orange) }
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Google Calendar…", action: openGoogleCalendar).disabled(!canSave)
-                Button(saving ? "Adding…" : "Add to Apple Calendar", action: save).buttonStyle(.glassProminent).disabled(!canSave)
-            }.buttonStyle(.glass)
-        }
-        .padding(19).frame(width: 425)
-        .onAppear { title = initialTitle }
-        .onChange(of: start) { _, newStart in
-            if end <= newStart { end = newStart.addingTimeInterval(3600) }
-        }
-    }
-
-    private var canSave: Bool {
-        !saving && !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && end > start
-    }
-
-    private func openGoogleCalendar() {
-        guard let url = GoogleHandoff.calendar(title: title, location: location, start: start, end: end),
-              NSWorkspace.shared.open(url) else {
-            error = "Google Calendar couldn’t open the event in your browser."
-            return
-        }
-        dismiss()
-    }
-
-    private func save() {
-        saving = true
-        Task { @MainActor in
-            defer { saving = false }
-            do {
-                let store = EKEventStore()
-                guard try await store.requestWriteOnlyAccessToEvents() else {
-                    error = "Allow Peeklo to add events in Privacy & Security → Calendars."
-                    return
-                }
-                guard let calendar = store.defaultCalendarForNewEvents else {
-                    error = "Set a default calendar in Apple Calendar and try again."
-                    return
-                }
-                let event = EKEvent(eventStore: store)
-                event.calendar = calendar
-                event.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
-                event.location = location
-                event.startDate = start
-                event.endDate = end
-                try store.save(event, span: .thisEvent, commit: true)
-                added()
-                dismiss()
-            } catch { self.error = error.localizedDescription }
-        }
+        .font(.callout)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }

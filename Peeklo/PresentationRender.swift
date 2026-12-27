@@ -5,6 +5,7 @@ struct PresentationSource: Sendable, Equatable {
     let id: UUID
     let url: URL
     let marks: [ImageMark]
+    var crop: CGRect? = nil
 }
 
 struct PresentationImage: Sendable {
@@ -17,10 +18,10 @@ struct PresentationImage: Sendable {
 struct PresentationStyle: Sendable {
     let color: CGColor
     var wallpaper: CGImage? = nil
-    var shadowStrength: CGFloat = 0.4
-    var cornerRadius: CGFloat = 12
+    var shadowStrength: CGFloat
+    var cornerRadius: CGFloat
 
-    init(color: CGColor, wallpaper: CGImage? = nil, shadowStrength: CGFloat = 0.4, cornerRadius: CGFloat = 12) {
+    init(color: CGColor, wallpaper: CGImage? = nil, shadowStrength: CGFloat = 0, cornerRadius: CGFloat = 0) {
         self.color = color
         self.wallpaper = wallpaper
         self.shadowStrength = shadowStrength
@@ -81,8 +82,13 @@ enum PresentationRender {
         return try MarkupRender.encodePNG(image(images, layout: layout, style: style, marks: marks))
     }
 
-    static func image(_ images: [CGImage], layout: PresentationLayout, style: PresentationStyle, marks: [ImageMark]) throws -> CGImage {
-        let pixels = layout.exportSize
+    static func image(_ images: [CGImage], layout: PresentationLayout, style: PresentationStyle, marks: [ImageMark],
+                      maxSize: CGFloat? = nil) throws -> CGImage {
+        var pixels = layout.exportSize
+        if let maxSize {
+            let scale = min(1, maxSize / max(pixels.width, pixels.height))
+            pixels = CGSize(width: ceil(pixels.width * scale), height: ceil(pixels.height * scale))
+        }
         guard images.count == layout.frames.count, !images.isEmpty, layout.size.width > 0, layout.size.height > 0 else {
             throw PeekloError.service("Peeklo couldn’t render this layout.")
         }

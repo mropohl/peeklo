@@ -20,9 +20,19 @@ struct InlinePresentation<Details: View>: View {
     @ObservedObject var library: LibraryController
     @Binding var draft: SavedLayout
     let detailLayout: ScreenshotDetailLayout
-    let tab: ScreenshotSidebarTabs.Tab
+    var revealed = true
+    var previewThumbnail: CGImage? = nil
+    var flightVisible = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let hasLayout: Bool
+    let reviewingOriginal: Bool
+    let cropping: Bool
+    let crop: (() -> Void)?
+    let activateMarkup: () -> Void
+    let returnToLayout: () -> Void
     let markup: InlineMarkupSession
-    let selectTab: (ScreenshotSidebarTabs.Tab) -> Void
+    let markupActions: InspectorActions
+    let extract: (() -> Void)?
     let reviewSource: () -> Void
     @ViewBuilder let details: () -> Details
 
@@ -38,7 +48,6 @@ struct InlinePresentation<Details: View>: View {
     @State private var failedWallpaper: LayoutAppearance.Wallpaper?
     @State private var pendingImport: URL?
     @State private var importingWallpaper = false
-    @State private var pickingScreenshots = false
     @State private var failedIDs: Set<UUID> = []
     @State private var loadError: String?
     @State private var issue: String?
@@ -47,11 +56,13 @@ struct InlinePresentation<Details: View>: View {
     private var ids: [UUID] { draft.screenshots }
     private var ordered: [PresentationImage] { ids.compactMap { loadedImages[$0] } }
     private var ready: Bool { !ids.isEmpty && ordered.count == ids.count }
-    private var sourceMarks: [UUID: [ImageMark]] {
+    private var sources: [PresentationSource] {
         let included = Set(ids)
-        return Dictionary(uniqueKeysWithValues: library.shots.compactMap { shot in
-            included.contains(shot.id) ? (shot.id, shot.markup ?? []) : nil
-        })
+        return library.shots.compactMap { shot in
+            guard included.contains(shot.id) else { return nil }
+            return PresentationSource(id: shot.id, url: library.files.image(for: shot.id),
+                                      marks: shot.markup ?? [], crop: shot.crop)
+        }
     }
     private var arrangement: PresentationLayout.Arrangement { draft.appearance.arrangement }
     private var canvasLayout: PresentationLayout { draft.geometry(for: ordered.map(\.size)) }
@@ -62,26 +73,33 @@ struct InlinePresentation<Details: View>: View {
 
     var body: some View {
         let canvas = detailLayout.canvas
-        let sidebar = detailLayout.metadata
+        let sidebar = detailLayout.sidebar
         ZStack {
-            preview
-                .padding(20)
-                .frame(width: canvas.width, height: canvas.height)
-                .position(x: canvas.midX, y: canvas.midY)
-            VStack(spacing: 10) {
-                ScreenshotSidebarTabs(selection: tab, select: selectTab)
-                switch tab {
-                case .details: details()
-                case .markup:
-                    InlineMarkupTools(session: markup, reviewSource: library.privacyMode ? reviewSource : nil)
-                case .layout: settings
-                }
+            if hasLayout && !reviewingOriginal && !cropping {
+                preview
+                    .padding(20)
+                    .frame(width: canvas.width, height: canvas.height)
+                    .opacity(revealed && !flightVisible ? 1 : 0)
+                    .animation(nil, value: flightVisible)
+                    .position(x: canvas.midX, y: canvas.midY)
             }
-            .frame(width: sidebar.width, height: sidebar.height, alignment: .top)
-            .position(x: sidebar.midX, y: sidebar.midY)
+            inspector
+                .disabled(cropping)
+                .frame(width: sidebar.width, height: sidebar.height)
+                .position(x: sidebar.midX, y: sidebar.midY)
+                .opacity(revealed ? 1 : 0)
+                .offset(x: revealed ? 0 : 12)
+                .animation(reduceMotion ? nil : .easeOut(duration: revealed ? 0.16 : 0.11)
+                    .delay(revealed ? 0.045 : 0), value: revealed)
+        }
+        .onChange(of: ids) { _, updated in
+            if let selected, !updated.contains(selected) { self.selected = nil }
         }
         .task { loadPresets() }
-        .task(id: sourceMarks) { await loadScreenshots() }
+        .task(id: hasLayout ? sources : nil) {
+            if hasLayout { await loadScreenshots() }
+            else { loadedImages = [:]; selected = nil }
+        }
         .task(id: draft.appearance.wallpaper) { await loadWallpaper() }
         .task(id: pendingImport) { await importWallpaper() }
         .task(id: status) {
@@ -106,52 +124,113 @@ struct InlinePresentation<Details: View>: View {
         }
     }
 
-    private var settings: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
-                ScreenshotInspectorCard(title: "Arrangement") {
-                    if ids.count > 1 {
-                        Picker("Arrangement", selection: $draft.appearance.arrangement) {
-                            ForEach(PresentationLayout.Arrangement.allCases) { mode in
-                                Text(mode.rawValue).tag(mode)
-                            }
+    private enum SectionID: Int, CaseIterable {
+        case markup = 1, layout, details
+    }
+
+    private var inspector: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    InlineMarkupTools(session: markup, drawing: library.isMarkingUp, activate: activateMarkup, crop: crop, actions: markupActions)
+                        .id(SectionID.markup)
+                    if reviewingOriginal {
+                        Button("Back to Layout", systemImage: "chevron.left", action: returnToLayout)
+                            .buttonStyle(.glass)
+                    } else if hasLayout && library.privacyMode {
+                        Button("Review Original Redactions", action: reviewSource).buttonStyle(.glass)
+                    }
+                    settings.disabled(reviewingOriginal)
+                    ScreenshotInspectorCard(title: "OCR") {
+                        Button { extract?() } label: {
+                            Label("Extract Text", systemImage: "text.viewfinder")
+                                .frame(maxWidth: .infinity)
                         }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
+                        .buttonStyle(.glass)
+                        .disabled(extract == nil)
+                        .help("Extract text, tables or receipts on this Mac")
+                        Text("Reads the original screenshot, including redacted text.")
+                            .font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    Button(pickingScreenshots ? "Done Adding" : "Add Screenshots",
-                           systemImage: pickingScreenshots ? "checkmark" : "plus") {
-                        pickingScreenshots.toggle()
-                    }
-                    .buttonStyle(.glass)
-                    if pickingScreenshots {
-                        PresentationScreenshotPicker(library: library, ids: ids, toggle: toggleScreenshot)
-                    }
-                    if let selected, ids.count > 1 {
-                        selectedScreenshotControls(selected)
-                    }
-                    presetMenu
-                        .disabled(!presetsAvailable)
+                    details().id(SectionID.details)
                 }
-                ScreenshotInspectorCard(title: "Appearance") {
-                    slider("Padding", value: $draft.appearance.padding, limit: 120)
-                    slider("Corner Radius", value: $draft.appearance.corners, limit: 48)
-                    slider("Shadow Strength", value: $draft.appearance.shadowStrength, limit: 100, suffix: "%")
+                .padding(.vertical, 2)
+            }
+            .modifier(InspectorScrollFade())
+            .accessibilityLabel("Screenshot inspector")
+            .onAppear {
+                if library.presentationIDs != nil { proxy.scrollTo(SectionID.layout, anchor: .top) }
+            }
+            .background {
+                ForEach(SectionID.allCases, id: \.self) { section in
+                    Button("") {
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) {
+                            proxy.scrollTo(section, anchor: .top)
+                        }
+                    }
+                    .keyboardShortcut(KeyEquivalent(Character(String(section.rawValue))), modifiers: .command)
                 }
-                ScreenshotInspectorCard(title: "Background") { backgroundControls }
-                if let issue {
-                    Text(issue).foregroundStyle(.red).font(.callout)
-                } else if let status {
-                    Label(status, systemImage: "checkmark").foregroundStyle(.secondary).font(.callout)
-                }
+                .opacity(0).allowsHitTesting(false).accessibilityHidden(true)
             }
         }
-        .scrollIndicators(.automatic)
-        .defaultScrollAnchor(.top)
+    }
+
+    private func resetActions(background: Bool) -> InspectorActions {
+        var reset = draft.appearance
+        if background { reset.resetBackground() } else { reset.resetLayout() }
+        return InspectorActions(canReset: reset != draft.appearance || (background && pendingImport != nil)) {
+            if background { pendingImport = nil }
+            draft.appearance = reset
+            status = nil
+        }
+    }
+
+    private var settings: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if ids.count > 1 {
+                ScreenshotInspectorCard(title: "Screenshots") {
+                    Toggle("Move & Resize", isOn: Binding(
+                        get: { !library.isMarkingUp },
+                        set: { enabled in
+                            if enabled {
+                                library.isMarkingUp = false
+                                library.presentationIDs = ids
+                            } else { activateMarkup() }
+                        }
+                    ))
+                    .toggleStyle(.switch).controlSize(.small)
+                    Picker("Arrange", selection: $draft.appearance.arrangement) {
+                        ForEach(PresentationLayout.Arrangement.allCases) { mode in
+                            Text(mode.rawValue).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .controlSize(.small)
+                    if !library.isMarkingUp, let selected {
+                        Divider()
+                        selectedScreenshotControls(selected)
+                    }
+                }
+            }
+            ScreenshotInspectorCard(title: "Layout", actions: resetActions(background: false)) {
+                presetMenu.disabled(!presetsAvailable)
+                slider("Padding", value: $draft.appearance.padding, limit: 120, suffix: " px")
+                slider("Corners", value: $draft.appearance.corners, limit: 48, suffix: " px")
+                slider("Shadow", value: $draft.appearance.shadowStrength, limit: 100, suffix: "%")
+            }
+            .id(SectionID.layout)
+            ScreenshotInspectorCard(title: "Background", actions: resetActions(background: true)) { backgroundControls }
+            if let issue {
+                Text(issue).foregroundStyle(.red).font(.callout)
+            } else if let status {
+                Label(status, systemImage: "checkmark").foregroundStyle(.secondary).font(.callout)
+            }
+        }
     }
 
     private var presetMenu: some View {
-        Menu("Presets", systemImage: "rectangle.on.rectangle") {
+        Menu {
             ForEach(presets) { preset in
                 Button(preset.name) {
                     pendingImport = nil
@@ -175,22 +254,34 @@ struct InlinePresentation<Details: View>: View {
                     }
                 }
             }
+        } label: {
+            EditorSelectorLabel(title: "Presets") {
+                Image(systemName: "rectangle.on.rectangle").font(.system(size: 14, weight: .medium))
+            }
         }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .help("Choose or manage layout presets")
     }
 
     private func selectedScreenshotControls(_ id: UUID) -> some View {
         let limit = PresentationLayout.maximumSpan(for: arrangement, count: ids.count)
         let span = min(draft.spans[id] ?? 2, limit)
-        return HStack(spacing: 5) {
-            GlassControls {
-                GlassControl(title: "Make Smaller", symbol: "minus", iconOnly: true) { resizeScreenshot(id, to: span - 1) }
-                    .disabled(span <= 1)
-                GlassControl(title: "Make Larger", symbol: "plus", iconOnly: true) { resizeScreenshot(id, to: span + 1) }
-                    .disabled(span >= limit)
+        return HStack(spacing: 6) {
+            Text("Tile size").font(.callout)
+            Spacer(minLength: 0)
+            HStack(spacing: 4) {
+                Button("Smaller", systemImage: "minus") { resizeScreenshot(id, to: span - 1) }
+                    .help("Make selected tile smaller").disabled(span <= 1)
+                Button("Larger", systemImage: "plus") { resizeScreenshot(id, to: span + 1) }
+                    .help("Make selected tile larger").disabled(span >= limit)
             }
-            GlassControls {
-                GlassControl(title: "Remove Screenshot", symbol: "xmark", iconOnly: true) { toggleScreenshot(id) }
-            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.glass)
+            .controlSize(.small)
+            Button("Remove from layout", systemImage: "minus.circle") { removeScreenshot(id) }
+                .labelStyle(.iconOnly).buttonStyle(.glass).controlSize(.small).help("Remove from layout")
         }
     }
 
@@ -207,13 +298,11 @@ struct InlinePresentation<Details: View>: View {
         }
     }
 
-    private var backgroundColor: Binding<Color> {
-        Binding(get: { Color(nsColor: color(draft.appearance.color)) }, set: { value in
-            guard let rgb = NSColor(value).usingColorSpace(.sRGB) else { return }
+    private var backgroundColor: Binding<EditColor> {
+        Binding(get: { draft.appearance.color }, set: { value in
             pendingImport = nil
             var appearance = draft.appearance
-            appearance.color = .init(red: rgb.redComponent, green: rgb.greenComponent,
-                                     blue: rgb.blueComponent, opacity: rgb.alphaComponent)
+            appearance.color = value
             appearance.wallpaper = nil
             draft.appearance = appearance
         })
@@ -221,7 +310,11 @@ struct InlinePresentation<Details: View>: View {
 
     private var backgroundControls: some View {
         VStack(alignment: .leading, spacing: 9) {
-            ColorPicker("Color", selection: backgroundColor, supportsOpacity: true)
+            EditorColorPicker(title: "Background Color", selection: backgroundColor, supportsOpacity: true)
+            if draft.appearance.wallpaper != nil {
+                Button("Use Color") { backgroundColor.wrappedValue = draft.appearance.color }
+                    .buttonStyle(.glass).controlSize(.small)
+            }
             HStack(spacing: 5) {
                 ForEach(BuiltInLayoutWallpaper.allCases) { option in
                     if let image = option.preview {
@@ -230,17 +323,19 @@ struct InlinePresentation<Details: View>: View {
                             pendingImport = nil
                             draft.appearance.wallpaper = .bundled(option.rawValue)
                         } label: {
-                            Color.clear.frame(height: 36)
+                            Color.clear.frame(height: 42)
                                 .overlay {
                                     GeometryReader { geometry in
                                         Image(decorative: image, scale: 1).resizable().scaledToFill()
                                             .frame(width: geometry.size.width, height: geometry.size.height)
                                     }
                                 }
-                                .clipShape(.rect(cornerRadius: 5))
+                                .clipShape(.rect(cornerRadius: 9))
+                                .padding(2)
+                                .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 11))
                                 .overlay {
                                     if active {
-                                        RoundedRectangle(cornerRadius: 5).strokeBorder(Color.accentColor, lineWidth: 2)
+                                        RoundedRectangle(cornerRadius: 11).strokeBorder(PeekloPalette.accent, lineWidth: 2)
                                     }
                                 }
                         }
@@ -251,26 +346,23 @@ struct InlinePresentation<Details: View>: View {
                     }
                 }
             }
-            Button("Choose Image…", systemImage: "photo") { importingWallpaper = true }
-                .buttonStyle(.glass)
-            if draft.appearance.wallpaper != nil {
-                Button("Use Color") {
-                    pendingImport = nil
-                    draft.appearance.wallpaper = nil
-                }
-                .buttonStyle(.borderless)
+            Button { importingWallpaper = true } label: {
+                Label("Choose Image…", systemImage: "photo").frame(maxWidth: .infinity)
             }
+            .buttonStyle(.glass)
         }
     }
 
     private var preview: some View {
         ZStack {
-            if ready && failedIDs != Set(ids) {
+            if let previewThumbnail, !ready && failedIDs != Set(ids) {
+                Image(decorative: previewThumbnail, scale: 1).resizable().scaledToFit()
+            } else if ready && failedIDs != Set(ids) {
                 LayoutCanvas(items: ordered, layout: canvasLayout, style: style, marks: draft.marks ?? [],
-                             markupSession: tab == .markup && ready ? markup : nil, arrangement: arrangement,
-                             spans: draft.spans, selected: $selected, canEdit: tab == .layout && ready,
+                             markupSession: library.isMarkingUp && ready ? markup : nil, arrangement: arrangement,
+                             spans: draft.spans, selected: $selected, canEdit: !library.isMarkingUp && ready,
                              title: { id in library.shots.first { $0.id == id }?.title ?? "Screenshot" },
-                             move: moveScreenshot, resize: resizeScreenshot, remove: toggleScreenshot)
+                             move: moveScreenshot, resize: resizeScreenshot, remove: removeScreenshot)
             } else if failedIDs == Set(ids) {
                 Text(loadError ?? "Couldn’t open the selected screenshots.")
                     .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
@@ -323,23 +415,14 @@ struct InlinePresentation<Details: View>: View {
         }
     }
 
-    private func color(_ value: LayoutAppearance.BackgroundColor) -> NSColor {
-        NSColor(srgbRed: value.red, green: value.green, blue: value.blue, alpha: value.opacity)
-    }
-
-    private func toggleScreenshot(_ id: UUID) {
+    private func removeScreenshot(_ id: UUID) {
+        guard ids.count > 1, ids.contains(id) else { return }
         var updated = draft
-        if updated.screenshots.contains(id) {
-            guard updated.screenshots.count > 1 else { return }
-            updated.screenshots.removeAll { $0 == id }
-            updated.spans[id] = nil
-            if selected == id { selected = nil }
-        } else {
-            updated.screenshots.append(id)
-            updated.appearance.arrangement = .grid
-            selected = id
-        }
+        updated.screenshots.removeAll { $0 == id }
+        updated.spans[id] = nil
         draft = updated
+        if selected == id { selected = nil }
+        if ids.count == 1 { activateMarkup() }
         status = nil
     }
 
@@ -426,6 +509,7 @@ private struct LayoutSlider: NSViewRepresentable {
     func makeNSView(context: Context) -> NSSlider {
         let slider = NSSlider(value: value, minValue: 0, maxValue: limit,
                               target: context.coordinator, action: #selector(Coordinator.changeValue(_:)))
+        slider.trackFillColor = NSColor(PeekloPalette.accent)
         slider.numberOfTickMarks = 0
         slider.isContinuous = true
         slider.setAccessibilityLabel(title)
@@ -457,67 +541,72 @@ private struct LayoutSlider: NSViewRepresentable {
     }
 }
 
-private struct PresentationScreenshotPicker: View {
-    @ObservedObject var library: LibraryController
-    let ids: [UUID]
-    let toggle: (UUID) -> Void
-    @State private var query = ""
+private struct InspectorScrollFade: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var position = ScrollPosition()
+    @State private var metrics = Metrics()
+    @State private var dragStart: CGFloat?
+    @State private var hovering = false
+    @State private var scrolling = false
 
-    private var results: [Shot] {
-        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return library.shots.filter { text.isEmpty || $0.title.localizedStandardContains(text) }
+    private struct Metrics: Equatable {
+        var offset: CGFloat = 0
+        var visible: CGFloat = 0
+        var total: CGFloat = 0
+        var limit: CGFloat { max(0, total - visible) }
+        var length: CGFloat { min(visible, max(28, visible * visible / max(1, total))) }
+        var travel: CGFloat { max(0, visible - length) }
+        var thumb: CGFloat { min(1, max(0, offset / max(1, limit))) * travel }
     }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            TextField("Find screenshots", text: $query).textFieldStyle(.roundedBorder)
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 3) {
-                    ForEach(results) { shot in
-                        let selected = ids.contains(shot.id)
-                        Button { toggle(shot.id) } label: {
-                            HStack(spacing: 8) {
-                                PresentationPickerImage(url: library.files.image(for: shot.id))
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(shot.title).lineLimit(1)
-                                    Text(shot.capturedAt, format: .dateTime.month().day().hour().minute())
-                                        .font(.caption).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                                    .foregroundStyle(selected ? Color.accentColor : Color.secondary)
+    func body(content: Content) -> some View {
+        content
+            .scrollContentBackground(.hidden)
+            .scrollIndicators(.never)
+            .scrollPosition($position)
+            .onScrollGeometryChange(for: Metrics.self) { geometry in
+                Metrics(offset: geometry.visibleRect.minY, visible: geometry.containerSize.height,
+                        total: geometry.contentSize.height)
+            } action: { _, updated in metrics = updated }
+            .onScrollPhaseChange { _, phase in scrolling = phase != .idle }
+            .overlay(alignment: .top) { frost(top: true, distance: metrics.offset) }
+            .overlay(alignment: .bottom) { frost(top: false, distance: metrics.limit - metrics.offset) }
+            // Use the existing window gutter so the indicator never crosses a blurred edge.
+            .padding(.trailing, 12)
+            .overlay(alignment: .trailing) {
+                if metrics.limit > 1 {
+                    Capsule()
+                        .fill(.primary.opacity(dragStart == nil ? 0.36 : 0.65))
+                        .frame(width: 2.5, height: metrics.length)
+                        .frame(width: 12)
+                        .contentShape(.rect)
+                        .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                            .onChanged { value in
+                                let start = dragStart ?? metrics.thumb
+                                dragStart = start
+                                let progress = min(1, max(0, (start + value.translation.height) / max(1, metrics.travel)))
+                                position.scrollTo(y: progress * metrics.limit)
                             }
-                            .padding(3).contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(selected ? .isSelected : [])
-                        .disabled(selected && ids.count == 1)
-                    }
-                    if results.isEmpty { Text("No screenshots found").foregroundStyle(.secondary) }
+                            .onEnded { _ in dragStart = nil })
+                        .opacity(hovering || scrolling || dragStart != nil ? 1 : 0)
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: hovering || scrolling)
+                        .offset(y: metrics.thumb)
+                        .frame(height: metrics.visible, alignment: .top)
+                        .contentShape(.rect)
+                        .onHover { hovering = $0 }
+                        .accessibilityHidden(true)
                 }
             }
-        }
-        .frame(height: 200)
+            .padding(.trailing, -12)
     }
-}
 
-private struct PresentationPickerImage: View {
-    let url: URL
-    @State private var image: CGImage?
-
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 4).fill(.quaternary)
-            if let image {
-                Image(decorative: image, scale: 1).resizable().scaledToFill()
-            }
-        }
-        .frame(width: 40, height: 28)
-        .clipShape(.rect(cornerRadius: 4))
-        .accessibilityHidden(true)
-        .task(id: url) {
-            let loaded = await Task.detached(priority: .utility) { ShotFiles.galleryThumbnail(of: url) }.value
-            if !Task.isCancelled { image = loaded }
-        }
+    private func frost(top: Bool, distance: CGFloat) -> some View {
+        Rectangle().fill(.ultraThinMaterial)
+            .frame(height: 26)
+            .mask(LinearGradient(colors: [.black, .clear], startPoint: top ? .top : .bottom,
+                                 endPoint: top ? .bottom : .top))
+            .opacity(opaque ? 0 : min(1, max(0, distance / 22)))
+            .allowsHitTesting(false).accessibilityHidden(true)
     }
 }

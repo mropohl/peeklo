@@ -18,6 +18,63 @@ enum MarkupExportSmoke {
         }
         try data.write(to: path)
 
+        let crop = CGRect(x: 0.25, y: 0, width: 0.5, height: 0.5)
+        let mask = ImageMark.redaction(CGRect(x: 0.25, y: 0, width: 0.25, height: 0.25))
+        let cropped = try bitmap(from: MarkupRender.png(path, marks: [mask], crop: crop))
+        try require(cropped.pixelsWide == 40 && cropped.pixelsHigh == 30, "Crop dimensions must match the selected pixels")
+        try require(cropped.colorAt(x: 2, y: 2)!.blueComponent == 0, "Crop must retain top-left redactions")
+        try require(cropped.colorAt(x: 30, y: 24)!.blueComponent > 0.9, "Crop must preserve unmarked pixels")
+        let small = NSBitmapImageRep(cgImage: try MarkupRender.render(path, marks: [mask], crop: crop, maxSize: 20))
+        try require(small.pixelsWide == 20 && small.pixelsHigh == 15, "Thumbnail should fit the crop")
+        try require(small.colorAt(x: 2, y: 2)!.blueComponent == 0, "Thumbnail must preserve the mask")
+        try require(small.colorAt(x: 15, y: 11)!.blueComponent > 0.9, "Thumbnail should retain unmasked color")
+        let sourceData = try Data(contentsOf: path)
+        try require(sourceData == data, "Crop must preserve the original file")
+
+        for tool in [ImageMark.Tool.pen, .rectangle, .oval, .line] {
+            var mark = ImageMark(tool: tool, start: CGPoint(x: 0.25, y: 0.25), end: CGPoint(x: 0.75, y: 0.75))
+            if tool == .pen { mark.points = [CGPoint(x: 0.25, y: 0.75)] }
+            let roundTrip = try JSONDecoder().decode(ImageMark.self, from: JSONEncoder().encode(mark))
+            try require(roundTrip == mark, "Drawing data must survive a reload")
+            let bitmap = try bitmap(from: MarkupRender.png(path, marks: [mark]))
+            let x = tool == .line ? 40 : 20
+            let pixel = bitmap.colorAt(x: x, y: 30)?.usingColorSpace(.deviceRGB)
+            try require((pixel?.redComponent ?? 0) > 0.65, "Missing stroke for \(tool)")
+            if tool == .oval || tool == .rectangle {
+                try require(bitmap.colorAt(x: 40, y: 30)!.blueComponent > 0.9, "Outlines must leave the center visible")
+            }
+            let mask = ImageMark.redaction(CGRect(x: 0.1, y: 0.1, width: 0.8, height: 0.8))
+            let covered = try self.bitmap(from: MarkupRender.png(path, marks: [mask, mark]))
+            let black = covered.colorAt(x: x, y: 30)?.usingColorSpace(.deviceRGB)
+            try require(black?.redComponent == 0 && black?.alphaComponent == 1, "Redaction must always draw last")
+        }
+
+        let greenInk = EditColor(red: 0, green: 1, blue: 0, opacity: 0)
+        for tool in ImageMark.Tool.allCases {
+            let mark = ImageMark(tool: tool, start: CGPoint(x: 0.15, y: 0.15),
+                                 end: CGPoint(x: 0.85, y: 0.85), text: "Test", color: greenInk)
+            let restoredMark = try JSONDecoder().decode(ImageMark.self, from: JSONEncoder().encode(mark))
+            try require(restoredMark.color == greenInk, "Color must survive save and reload")
+            let result = try bitmap(from: MarkupRender.png(path, marks: [restoredMark]))
+            var strongest: CGFloat = 0
+            for x in 0..<80 {
+                for y in 0..<60 {
+                    if let pixel = result.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) {
+                        strongest = max(strongest, pixel.greenComponent)
+                    }
+                }
+            }
+            try require(strongest > (tool == .highlight ? 0.5 : 0.85), "Missing chosen color on \(tool)")
+            let middle = result.colorAt(x: 40, y: 30)!.usingColorSpace(.sRGB)!
+            if tool == .redact {
+                try require(middle.alphaComponent == 1 && middle.greenComponent > 0.95 && middle.blueComponent == 0,
+                            "Redactions ignore alpha and replace source pixels")
+            }
+            if tool == .highlight {
+                try require(middle.blueComponent > 0.5 && middle.blueComponent < 0.75, "Highlighter stays translucent")
+            }
+        }
+
         let highlight = ImageMark(tool: .highlight, start: CGPoint(x: -0.25, y: -0.5),
                                   end: CGPoint(x: 0.25, y: 0.25), extendsCanvas: true)
         let expanded = try bitmap(from: MarkupRender.png(path, marks: [highlight]))
@@ -45,7 +102,7 @@ enum MarkupExportSmoke {
                                               arrangement: .row, padding: 20)
         let clear = CGColor(gray: 0, alpha: 0)
         let png = try PresentationRender.png([image, image], layout: presentation,
-                                             style: PresentationStyle(color: clear, shadowStrength: 0))
+                                             style: PresentationStyle(color: clear, shadowStrength: 0, cornerRadius: 12))
         let composed = try bitmap(from: png)
         try require(composed.pixelsWide == 448 && composed.pixelsHigh == 200, "Presentation should include both tiles and their spacing")
         try require(composed.colorAt(x: 5, y: 100)?.alphaComponent == 0 &&
@@ -53,7 +110,7 @@ enum MarkupExportSmoke {
         try require(composed.colorAt(x: 120, y: 100)?.alphaComponent == 1 &&
                     composed.colorAt(x: 320, y: 100)?.alphaComponent == 1, "Both screenshots should render on the canvas")
         let square = try bitmap(from: PresentationRender.png([image, image], layout: presentation,
-                              style: PresentationStyle(color: clear, shadowStrength: 0, cornerRadius: 0)))
+                              style: PresentationStyle(color: clear)))
         try require(square.colorAt(x: 42, y: 42)?.alphaComponent == 1 &&
                     composed.colorAt(x: 42, y: 42)?.alphaComponent == 0, "Corner radius should change the PNG tile mask")
 

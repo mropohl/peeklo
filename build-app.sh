@@ -33,6 +33,8 @@ bundle="$staging/Peeklo.app"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources/Wallpapers"
 install -m 755 "$binary_dir/Peeklo" "$bundle/Contents/MacOS/Peeklo"
 install -m 644 Info.plist "$bundle/Contents/Info.plist"
+mkdir -p "$bundle/Contents/Resources/Branding"
+install -m 644 Branding/*.png "$bundle/Contents/Resources/Branding/"
 install -m 644 PeekloAvatar.png "$bundle/Contents/Resources/PeekloAvatar.png"
 install -m 644 Wallpapers/*.jpg "$bundle/Contents/Resources/Wallpapers/"
 if [[ -f AppIcon.icns ]]; then

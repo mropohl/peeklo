@@ -5,7 +5,7 @@ import SwiftUI
 @MainActor
 private final class Fixture: NSObject, ObservableObject {
     @Published var query = ""
-    @Published var width: CGFloat = 248
+    @Published var width: CGFloat = 540
     var neighborClicks = 0
     let focus = GallerySearchFocus()
 
@@ -21,13 +21,14 @@ enum SearchFocusSmoke {
     static func main() throws {
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
+        app.finishLaunching()
         let fixture = Fixture()
-        let window = GalleryWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 75),
+        let window = GalleryWindow(contentRect: NSRect(x: 0, y: 0, width: 680, height: 90),
                                    styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.searchFocus = fixture.focus
-        let content = NSView(frame: NSRect(x: 0, y: 0, width: 420, height: 75))
+        let content = NSView(frame: NSRect(x: 0, y: 0, width: 680, height: 90))
         let search = NSHostingView(rootView: SearchFixture(fixture: fixture))
-        search.frame = NSRect(x: 114, y: 16, width: 248, height: WindowToolbarLayout.height)
+        search.frame = NSRect(x: 114, y: 16, width: fixture.width, height: 54)
         let neighbor = NSButton(title: "Folders", target: fixture, action: #selector(Fixture.clickNeighbor))
         neighbor.frame = NSRect(x: 12, y: 22, width: 83, height: 26)
         content.addSubview(search)
@@ -36,6 +37,7 @@ enum SearchFocusSmoke {
         window.initialFirstResponder = neighbor
         window.makeKeyAndOrderFront(nil)
         app.activate(ignoringOtherApps: true)
+        window.makeKey()
         defer { window.orderOut(nil) }
 
         try waitFor("search field to mount") { fixture.focus.field != nil }
@@ -46,18 +48,20 @@ enum SearchFocusSmoke {
 
         var directions: [ScreenshotNavigation] = []
         window.browseAction = { direction in directions.append(direction); return true }
-        let right = try arrow(kVK_RightArrow, window: window, characters: "\u{f703}")
-        let left = try arrow(kVK_LeftArrow, window: window, characters: "\u{f702}")
+        let right = try keyEvent(kVK_RightArrow, window: window, characters: "\u{f703}")
+        let left = try keyEvent(kVK_LeftArrow, window: window, characters: "\u{f702}")
         window.sendEvent(right)
         window.sendEvent(left)
-        let modified = try arrow(kVK_RightArrow, window: window, characters: "\u{f703}", modifiers: .shift)
+        let modified = try keyEvent(kVK_RightArrow, window: window, characters: "\u{f703}", modifiers: .shift)
         window.sendEvent(modified)
         try require(directions == [.next, .previous], "Only plain Left and Right should be routed to screenshot navigation")
 
-        fixture.focus.beginEditing()
-        try waitFor("focus before typing") { fixture.focus.isEditing && field.currentEditor() != nil }
+        try require(field.currentEditor() == nil, "Navigation should leave search unfocused")
+        window.sendEvent(try keyEvent(kVK_ANSI_R, window: window, characters: "r"))
+        window.sendEvent(try keyEvent(kVK_ANSI_E, window: window, characters: "e"))
+        try waitFor("type to search") { fixture.focus.isEditing && fixture.query == "re" }
         guard let editor = field.currentEditor() as? NSTextView else { throw Failure("Missing AppKit field editor") }
-        editor.insertText("receipt", replacementRange: NSRange(location: NSNotFound, length: 0))
+        editor.insertText("ceipt", replacementRange: NSRange(location: NSNotFound, length: 0))
         try waitFor("live typing") { fixture.query == "receipt" }
         window.sendEvent(left)
         try require(directions == [.next, .previous], "Arrow keys should stay in the focused text editor")
@@ -79,21 +83,22 @@ enum SearchFocusSmoke {
 
         neighbor.performClick(nil)
         try waitFor("neighboring action and focus release") { fixture.neighborClicks == 1 && !fixture.focus.isEditing }
+        let wide = field.bounds.width
         fixture.width = WindowToolbarLayout.searchWidth(for: 460)
         search.frame.size.width = fixture.width
-        try waitFor("compact editor layout") { field.bounds.width < 100 }
+        try waitFor("compact editor layout") { field.bounds.width < wide && field.bounds.width > 0 }
         let placeholderWidth = (field.placeholderString! as NSString).size(withAttributes: [.font: field.font!]).width
         try require(field.bounds.width >= placeholderWidth, "Search placeholder should fit at the compact width")
         print("Native search focus, live typing, Escape, clearing, neighboring action, and compact layout checks passed.")
     }
 
-    private static func arrow(_ key: Int, window: NSWindow, characters: String,
+    private static func keyEvent(_ key: Int, window: NSWindow, characters: String,
                               modifiers: NSEvent.ModifierFlags = []) throws -> NSEvent {
         guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0,
                                            windowNumber: window.windowNumber, context: nil, characters: characters,
                                            charactersIgnoringModifiers: characters, isARepeat: false,
                                            keyCode: UInt16(key)) else {
-            throw Failure("Could not create an arrow key event")
+            throw Failure("Could not create a key event")
         }
         return event
     }
@@ -102,7 +107,7 @@ enum SearchFocusSmoke {
         @ObservedObject var fixture: Fixture
 
         var body: some View {
-            GallerySearchBar(query: $fixture.query, focus: fixture.focus).frame(width: fixture.width)
+            GallerySearchBar(query: $fixture.query, focus: fixture.focus, indexing: false, results: 0).frame(width: fixture.width)
         }
     }
 

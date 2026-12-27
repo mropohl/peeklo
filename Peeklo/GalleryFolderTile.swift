@@ -54,24 +54,24 @@ struct GalleryFolderTile: View {
         let active = targeted || dropped
         let raised = active || hovered
         Button(action: open) {
-            shape.fill(Color(nsColor: WindowSurfaces.inspector))
+            shape.fill(.clear)
                 .aspectRatio(1.22, contentMode: .fit)
                 .overlay {
                     VStack(spacing: 5) {
                         Image(systemName: "folder.fill")
                             .font(.system(size: 49, weight: .medium))
-                            .foregroundStyle(Color.accentColor.gradient)
+                            .foregroundStyle(PeekloPalette.icon)
                             .rotationEffect(.degrees(targeted && !reduceMotion ? -6 : 0))
                             .overlay(alignment: .bottomTrailing) {
                                 if active {
                                     Image(systemName: dropped ? "checkmark.circle.fill" : "arrow.down.circle.fill")
                                         .font(.system(size: 19, weight: .semibold))
-                                        .foregroundStyle(.white, Color.accentColor)
+                                        .foregroundStyle(.white, PeekloPalette.accent)
                                         .offset(x: 5, y: 3)
                                         .transition(.opacity.combined(with: .scale))
                                 }
                             }
-                        Text(name).font(.headline).lineLimit(1)
+                        Text(name).peekloHeadline().lineLimit(1)
                         Text(count == 1 ? "1 screenshot" : "\(count) screenshots")
                             .font(.subheadline).foregroundStyle(.secondary)
                             .monospacedDigit()
@@ -79,13 +79,14 @@ struct GalleryFolderTile: View {
                     .padding(.horizontal, 12)
                 }
                 .overlay {
-                    shape.fill(active ? Color.accentColor.opacity(0.09) : Color.primary.opacity(hovered ? 0.05 : 0))
+                    shape.fill(active ? PeekloPalette.accent.opacity(0.09) : Color.primary.opacity(hovered ? 0.05 : 0))
                         .allowsHitTesting(false)
                 }
                 .overlay {
-                    shape.strokeBorder(active || focused ? Color.accentColor : Color(nsColor: .separatorColor),
+                    shape.strokeBorder(active || focused ? PeekloPalette.accent : Color(nsColor: .separatorColor),
                                        lineWidth: active || focused ? 2 : hovered ? 1 : 0.5)
                 }
+                .glassEffect(.regular, in: shape)
                 .contentShape(shape)
                 .scaleEffect(reduceMotion ? 1 : (dropped ? 0.97 : targeted ? 1.035 : hovered ? 1.015 : 1))
                 .offset(y: raised && !reduceMotion ? -3 : 0)

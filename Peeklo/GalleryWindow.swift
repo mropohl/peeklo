@@ -17,8 +17,12 @@ final class GalleryWindow: NSWindow {
     }
 
     override func sendEvent(_ event: NSEvent) {
-        if event.type == .keyDown, isKeyWindow, attachedSheet == nil, NSApp.modalWindow == nil,
-           !(firstResponder is NSText), event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty {
+        guard event.type == .keyDown, isKeyWindow, attachedSheet == nil, NSApp.modalWindow == nil,
+              !(firstResponder is NSText), !(firstResponder is NSTextField) else {
+            super.sendEvent(event)
+            return
+        }
+        if event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty {
             switch Int(event.keyCode) {
             case kVK_LeftArrow:
                 if browseAction?(.previous) == true { return }
@@ -26,6 +30,15 @@ final class GalleryWindow: NSWindow {
                 if browseAction?(.next) == true { return }
             default: break
             }
+        }
+        // Change the responder before dispatch, so AppKit handles the first key exactly once.
+        if searchFocus?.field?.isEnabled == true,
+           event.modifierFlags.intersection([.command, .control, .function]).isEmpty,
+           let characters = event.characters, characters.unicodeScalars.contains(where: {
+               !CharacterSet.whitespacesAndNewlines.contains($0) && !CharacterSet.controlCharacters.contains($0)
+                   && !(0xF700...0xF8FF).contains($0.value)
+           }) {
+            searchFocus?.beginEditing()
         }
         super.sendEvent(event)
     }

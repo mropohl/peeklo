@@ -1,16 +1,47 @@
 import Foundation
 
+struct EditColor: Codable, Equatable, Sendable {
+    var red: Double = 0.94
+    var green: Double = 0.93
+    var blue: Double = 0.97
+    var opacity: Double = 1
+
+    static let defaultInk = Self(red: 1, green: 0.26, blue: 0.19)
+
+    var hex: String {
+        let bytes = [red, green, blue].map { Int((min(1, max(0, $0)) * 255).rounded()) }
+        return String(format: "#%02X%02X%02X", bytes[0], bytes[1], bytes[2])
+    }
+
+    static func parse(_ input: String, opacity: Double = 1) -> Self? {
+        var digits = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        if digits.first == "#" { digits.removeFirst() }
+        guard digits.count == 6, digits.allSatisfy(\.isHexDigit), let value = Int(digits, radix: 16) else { return nil }
+        return Self(red: Double(value >> 16) / 255, green: Double((value >> 8) & 255) / 255,
+                    blue: Double(value & 255) / 255, opacity: opacity)
+    }
+
+    var needsDarkText: Bool {
+        func linear(_ v: Double) -> Double { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+        return linear(red) * 0.2126 + linear(green) * 0.7152 + linear(blue) * 0.0722 > 0.179
+    }
+}
+
 struct ImageMark: Codable, Equatable, Identifiable, Sendable {
     enum Tool: String, Codable, CaseIterable, Identifiable, Sendable {
-        case arrow, highlight, text, redact
+        case arrow, line, rectangle, oval, pen, text, highlight, redact
         var id: Self { self }
         var label: String { rawValue.capitalized }
-        var symbol: String {
+        var hint: String {
             switch self {
-            case .arrow: "arrow.up.right"
-            case .highlight: "highlighter"
-            case .text: "textformat"
-            case .redact: "rectangle.fill"
+            case .arrow: "Drag toward the point you want to call out."
+            case .line: "Drag to draw a straight line."
+            case .rectangle: "Drag to outline a rectangular area."
+            case .oval: "Drag to draw an oval around a detail."
+            case .pen: "Drag to draw a freehand stroke."
+            case .text: "Type a label, then click to place it."
+            case .highlight: "Drag a translucent box over an area. Text stays visible."
+            case .redact: "Drag a solid box to hide information in the exported image."
             }
         }
     }
@@ -21,6 +52,8 @@ struct ImageMark: Codable, Equatable, Identifiable, Sendable {
     let end: CGPoint
     var text = ""
     var extendsCanvas: Bool? = nil
+    var points: [CGPoint]? = nil
+    var color: EditColor? = nil
 
     var rect: CGRect {
         CGRect(x: min(start.x, end.x), y: min(start.y, end.y), width: abs(start.x - end.x), height: abs(start.y - end.y))
@@ -157,4 +190,98 @@ struct CalendarSuggestion: Codable, Equatable, Sendable {
 struct EmailSuggestion: Codable, Equatable, Sendable {
     let subject: String
     let body: String
+}
+
+// Crops use the original screenshot's top-left coordinate space, like markup.
+enum ScreenshotCrop {
+    static let full = CGRect(x: 0, y: 0, width: 1, height: 1)
+
+    static func pixels(_ crop: CGRect, size: CGSize) -> CGRect {
+        let rect = crop.intersection(full)
+        guard !rect.isEmpty else { return .zero }
+        let x = min(size.width - 1, (rect.minX * size.width).rounded())
+        let y = min(size.height - 1, (rect.minY * size.height).rounded())
+        // Round the dimensions once so moving across a half pixel cannot change a preset's ratio.
+        let width = max(1, (rect.width * size.width).rounded())
+        let height = max(1, (rect.height * size.height).rounded())
+        return CGRect(x: min(x, size.width - width), y: min(y, size.height - height), width: width, height: height)
+    }
+
+    enum Ratio: String, CaseIterable {
+        case free = "Freeform", original = "Original", square = "1:1"
+        case standard = "4:3", photo = "3:2", wide = "16:9"
+        case portrait = "4:5", vertical = "3:4", tall = "2:3", story = "9:16"
+
+        // Smallest integer pixel block for exact preset exports.
+        var block: CGSize? {
+            switch self {
+            case .free, .original: nil
+            case .square: CGSize(width: 1, height: 1)
+            case .standard: CGSize(width: 4, height: 3)
+            case .photo: CGSize(width: 3, height: 2)
+            case .wide: CGSize(width: 16, height: 9)
+            case .portrait: CGSize(width: 4, height: 5)
+            case .vertical: CGSize(width: 3, height: 4)
+            case .tall: CGSize(width: 2, height: 3)
+            case .story: CGSize(width: 9, height: 16)
+            }
+        }
+
+        func fit(_ rect: CGRect, pixels: CGSize) -> CGRect {
+            guard self != .free, pixels.width > 0, pixels.height > 0 else { return rect }
+            let unit = block ?? pixels
+            let w = unit.width / pixels.width
+            let h = unit.height / pixels.height
+            let limit = min(pixels.width / unit.width, pixels.height / unit.height)
+            // Preserve the selected area and focal point when switching orientations.
+            var count = min(limit, sqrt(rect.width * rect.height / (w * h)))
+            if block != nil && limit >= 1 { count = min(floor(limit), max(1, count.rounded())) }
+            let width = min(1, w * count)
+            let height = min(1, h * count)
+            return CGRect(x: min(1 - width, max(0, rect.midX - width / 2)),
+                          y: min(1 - height, max(0, rect.midY - height / 2)), width: width, height: height)
+        }
+    }
+
+    static func adjust(_ start: CGRect, x: Int, y: Int, delta: CGSize, frame: CGSize,
+                       locked: Bool = false, pixelStep: CGFloat? = nil) -> CGRect {
+        guard frame.width > 0, frame.height > 0 else { return start }
+        let dx = delta.width / frame.width
+        let dy = delta.height / frame.height
+        if x == 0 && y == 0 {
+            return CGRect(x: min(1 - start.width, max(0, start.minX + dx)),
+                          y: min(1 - start.height, max(0, start.minY + dy)),
+                          width: start.width, height: start.height)
+        }
+        if locked && start.width > 0 && start.height > 0 {
+            // Project the drag onto the active handle's path. Corners pin the
+            // opposite corner, while edge handles expand around the midpoint.
+            let vx = CGFloat(x) * start.width * frame.width
+            let vy = CGFloat(y) * start.height * frame.height
+            let scale = 1 + (delta.width * vx + delta.height * vy) / (vx * vx + vy * vy)
+            let anchorX = start.midX - CGFloat(x) * start.width / 2
+            let anchorY = start.midY - CGFloat(y) * start.height / 2
+            let roomX = x == 0 ? 2 * min(anchorX, 1 - anchorX) : (x < 0 ? anchorX : 1 - anchorX)
+            let roomY = y == 0 ? 2 * min(anchorY, 1 - anchorY) : (y < 0 ? anchorY : 1 - anchorY)
+            let limit = min(roomX / start.width, roomY / start.height)
+            let minimum = min(1, max(36 / (start.width * frame.width), 36 / (start.height * frame.height)))
+            var factor = min(limit, max(minimum, scale))
+            if let step = pixelStep, step > 0, step <= 1 {
+                let blocks = min(floor(limit / step + 1e-8), max(1, (factor / step).rounded()))
+                factor = blocks * step
+            }
+            let width = min(1, factor * start.width)
+            let height = min(1, factor * start.height)
+            return CGRect(x: min(1 - width, max(0, anchorX - CGFloat(1 - x) * width / 2)),
+                          y: min(1 - height, max(0, anchorY - CGFloat(1 - y) * height / 2)),
+                          width: width, height: height)
+        }
+        let w = min(start.width, 36 / frame.width)
+        let h = min(start.height, 36 / frame.height)
+        let left = x < 0 ? max(0, min(start.maxX - w, start.minX + dx)) : start.minX
+        let right = x > 0 ? min(1, max(start.minX + w, start.maxX + dx)) : start.maxX
+        let top = y < 0 ? max(0, min(start.maxY - h, start.minY + dy)) : start.minY
+        let bottom = y > 0 ? min(1, max(start.minY + h, start.maxY + dy)) : start.maxY
+        return CGRect(x: left, y: top, width: right - left, height: bottom - top)
+    }
 }

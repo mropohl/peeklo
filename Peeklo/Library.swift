@@ -4,6 +4,64 @@ import ImageIO
 import UniformTypeIdentifiers
 import Vision
 
+enum ScreenshotColor: String, Codable, CaseIterable {
+    case red, orange, yellow, green, teal, blue, purple, pink, brown, black, gray, white
+
+    init?(name: String) {
+        let key = name.lowercased()
+        self.init(rawValue: key == "grey" ? "gray" : key)
+    }
+
+    static func filter(_ term: String) -> Self? {
+        guard term.lowercased().hasPrefix("color:") else { return nil }
+        return Self(name: String(term.dropFirst(6)))
+    }
+
+    static func detect(in image: CGImage) -> [Self]? {
+        let width = image.width, height = image.height
+        let bitmap = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                      bytesPerRow: width * 4, space: space, bitmapInfo: bitmap),
+              let data = context.data else { return nil }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let bytes = data.assumingMemoryBound(to: UInt8.self)
+        var counts: [Self: Int] = [:]
+        var total = 0
+        for i in stride(from: 0, to: width * height * 4, by: 4) {
+            let alpha = Double(bytes[i + 3])
+            guard alpha >= 128 else { continue }
+            let color = classify(Double(bytes[i]) / alpha, Double(bytes[i+1]) / alpha, Double(bytes[i+2]) / alpha)
+            counts[color, default: 0] += 1
+            total += 1
+        }
+        // Keep sizable accents, with a higher threshold for common neutral UI surfaces.
+        return allCases.filter { color in
+            let threshold = [Self.black, .white, .gray].contains(color) ? 0.15 : 0.04
+            return total > 0 && Double(counts[color, default: 0]) >= Double(total) * threshold
+        }.sorted { counts[$0, default: 0] > counts[$1, default: 0] }
+    }
+
+    private static func classify(_ r: Double, _ g: Double, _ b: Double) -> Self {
+        let value = max(r, g, b)
+        let delta = value - min(r, g, b)
+        if value < 0.12 || (value < 0.23 && delta < 0.07) { return .black }
+        if delta < 0.12 * value { return value > 0.9 ? .white : .gray }
+        let sector = value == r ? (g - b) / delta : value == g ? 2 + (b - r) / delta : 4 + (r - g) / delta
+        let hue = (sector < 0 ? sector + 6 : sector) * 60
+        switch hue {
+        case 12..<46: return value < 0.70 ? .brown : .orange
+        case 46..<72: return .yellow
+        case 72..<164: return .green
+        case 164..<195: return .teal
+        case 195..<253: return .blue
+        case 253..<302: return .purple
+        case 302..<345: return .pink
+        default: return value > 0.8 && delta < 0.52 ? .pink : .red
+        }
+    }
+}
+
 struct Shot: Codable, Identifiable, Equatable {
     let id: UUID
     let capturedAt: Date
@@ -17,11 +75,46 @@ struct Shot: Codable, Identifiable, Equatable {
     var calendar: CalendarSuggestion?
     var email: EmailSuggestion?
     var markup: [ImageMark]?
+    var crop: CGRect?
     var bugSuggestion: BugDraft?
     var bugDraft: BugDraft?
     var tags: [String]?
     var categoryWasEdited: Bool?
     var wasImported: Bool?
+    var colors: [ScreenshotColor]?
+    var textIndexed: Bool?
+    var captureContext: CaptureContext?
+
+    struct CaptureContext: Codable, Equatable {
+        let method: String
+        var activeApp: String?
+        var display: String?
+    }
+
+    var needsTextIndex: Bool { recognizedText.isEmpty && textIndexed != true }
+
+    enum Match { case metadata, text }
+
+    func match(_ terms: [String], folder: String) -> Match? {
+        guard !terms.isEmpty else { return .metadata }
+        let metadata = [title, folder, (tags ?? []).joined(separator: " "), bugDraft?.markdown ?? "",
+                        captureContext?.activeApp ?? "", captureContext?.display ?? "",
+                        captureContext?.method ?? (wasImported == true ? "Import" : ""),
+                        capturedAt.formatted(date: .long, time: .omitted),
+                        capturedAt.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day())]
+        var result = Match.metadata
+        for term in terms {
+            if let filter = ScreenshotColor.filter(term) {
+                guard colors?.contains(filter) == true else { return nil }
+                continue
+            }
+            if let color = ScreenshotColor(name: term), colors?.contains(color) == true { continue }
+            if metadata.contains(where: { $0.localizedStandardContains(term) }) { continue }
+            guard recognizedText.localizedStandardContains(term) else { return nil }
+            result = .text
+        }
+        return result
+    }
 
     static let categories = ["Work", "Travel", "Messages", "Receipts", "Inspiration", "Reference", "Other"]
     static let inbox = "Unsorted"
@@ -56,7 +149,7 @@ struct ShotFiles {
         return directory.appendingPathComponent("Screenshot.png")
     }
 
-    private static func imageName(for id: UUID) -> String {
+    static func imageName(for id: UUID) -> String {
         "Screenshot-\(id.uuidString).png"
     }
     private func metadata(for id: UUID) -> URL { directory(for: id).appendingPathComponent("Details.json") }
@@ -80,9 +173,10 @@ struct ShotFiles {
         return (shots, skipped)
     }
 
-    func add(from url: URL, title: String, captured: Bool) throws -> Shot {
+    func add(from url: URL, title: String, captured: Bool, context: Shot.CaptureContext? = nil) throws -> Shot {
         var shot = Shot(id: UUID(), capturedAt: .now, title: title, category: Shot.inbox)
         shot.wasImported = !captured
+        shot.captureContext = captured ? context : nil
         try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
         let staging = root.appendingPathComponent(".\(shot.id.uuidString)", isDirectory: true)
         try fileManager.createDirectory(at: staging, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
@@ -147,6 +241,8 @@ struct ShotFiles {
         ]
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
+
+    static func clearGalleryCache() { galleryThumbnails.removeAllObjects() }
 
     static func cachedGalleryThumbnail(of url: URL) -> CGImage? {
         galleryThumbnails.object(forKey: url as NSURL)

@@ -20,7 +20,17 @@ enum LayoutChecks {
         precondition(visibleDisplay.contains(thumbnails.panel))
         precondition(thumbnails.cards.count == thumbnailSizes.count)
         for (index, card) in thumbnails.cards.enumerated() {
-            precondition((64...224).contains(card.width) && (56...144).contains(card.height))
+            precondition((166...224).contains(card.width) && (110...164).contains(card.height))
+            let geometry = CaptureThumbnailLayout.Card(bounds: CGRect(origin: .zero, size: card.size))
+            precondition(geometry.badge.midY == geometry.image.maxY && geometry.badge.midX == geometry.image.midX)
+            precondition(geometry.badge.maxY == card.height && geometry.buttons.count == 3)
+            precondition(geometry.buttons[1].midX == geometry.image.midX)
+            for button in geometry.buttons {
+                precondition(geometry.image.contains(button) && button.midY == geometry.image.midY)
+                precondition(button.width == 42 && !geometry.badge.intersects(button))
+            }
+            precondition(geometry.buttons[0].maxX < geometry.buttons[1].minX)
+            precondition(geometry.buttons[1].maxX < geometry.buttons[2].minX)
             precondition(card.maxX == thumbnails.panel.width)
             if index > 0 { precondition(card.minY == thumbnails.cards[index - 1].maxY + 8) }
         }
@@ -36,6 +46,20 @@ enum LayoutChecks {
         precondition(blink.eyeScale(at: closedTime) < 0.2)
         precondition((0.4...0.7).contains(midClose) && abs(midClose - midOpen) < 0.000001)
         precondition(blink.eyeScale(at: blink.duration) == 1 && blink.eyeScale(at: blink.duration + 1) == 1)
+
+        precondition(PermissionAction(granted: false, alreadyAsked: false) == .request)
+        precondition(PermissionAction(granted: false, alreadyAsked: true) == .openSettings)
+        precondition(PermissionAction(granted: true, alreadyAsked: false) == .granted)
+        precondition(PermissionAction(granted: true, alreadyAsked: true) == .granted)
+
+        let intro = CaptureIntro.self
+        precondition(intro.shouldPlay(firstRun: true, seen: false, savedStep: nil, reduceMotion: false, voiceOver: false))
+        precondition(!intro.shouldPlay(firstRun: true, seen: true, savedStep: nil, reduceMotion: false, voiceOver: false))
+        precondition(!intro.shouldPlay(firstRun: true, seen: false, savedStep: 0, reduceMotion: false, voiceOver: false))
+        precondition(!intro.shouldPlay(firstRun: true, seen: false, savedStep: 1, reduceMotion: false, voiceOver: false))
+        precondition(intro.shouldPlay(firstRun: false, seen: true, savedStep: nil, reduceMotion: false, voiceOver: false))
+        precondition(!intro.shouldPlay(firstRun: false, seen: true, savedStep: nil, reduceMotion: true, voiceOver: false))
+        precondition(!intro.shouldPlay(firstRun: true, seen: false, savedStep: nil, reduceMotion: false, voiceOver: true))
 
         let steps = CaptureSetupStep.allCases
         precondition(steps == [.screenAccess, .shortcut])
@@ -60,15 +84,16 @@ enum LayoutChecks {
             let inset = toolbar.sideInset
             let layout = ScreenshotDetailLayout(size: size, toolbarHeight: toolbar.bottom)
             let withStatus = ScreenshotDetailLayout(size: size, toolbarHeight: toolbar.bottom + 26)
-            let metadata = layout.metadata
-            precondition(metadata == withStatus.metadata)
-            precondition(metadata.maxX == size.width - inset && metadata.minY == toolbar.bottom + 16)
-            precondition(metadata.maxY == size.height - 24)
-            precondition(!layout.canvas.intersects(metadata))
-            precondition(layout.canvas.minY == metadata.minY)
-            precondition(layout.canvas.minX == inset && layout.canvas.maxY == metadata.maxY)
+            precondition(layout.canvas.minY == toolbar.bottom + 16 && layout.canvas.maxY == size.height - 24)
             precondition(withStatus.canvas.minY > layout.canvas.minY)
-            precondition(layout.canvas.width >= 200)
+            for state in [layout, withStatus] {
+                let sidebar = state.sidebar
+                precondition(sidebar.width >= 204 && sidebar.width <= 288)
+                precondition(sidebar.maxX == size.width - inset && state.canvas.minX == inset)
+                precondition(state.canvas.minY == sidebar.minY && state.canvas.maxY == sidebar.maxY)
+                precondition(abs(sidebar.minX - state.canvas.maxX - inset) < 0.000001)
+                precondition(state.canvas.width >= 196 && state.canvas.contains(state.imageArea))
+            }
             let source = CGSize(width: 200, height: 100)
             let drawing = CGRect(x: -30, y: -10, width: 260, height: 140)
             let imageFrame = layout.fit(source, markupBounds: drawing)
@@ -181,5 +206,92 @@ enum LayoutChecks {
         try reopened.savePresets([])
         let stillSaved = try reopened.layout(for: original)
         precondition(stillSaved == marked)
+        try reopened.save(nil, for: original)
+        let reset = try reopened.layout(for: original)
+        precondition(reset == nil)
+        try reopened.save(nil, for: original)
+        try reopened.save(marked, for: original)
+        let undoneReset = try reopened.layout(for: original)
+        precondition(undoneReset == marked)
+        let wallpaperAfterReset = try Data(contentsOf: reopened.wallpaperURL(wallpaper))
+        precondition(wallpaperAfterReset == data)
+
+        var history = ScreenshotHistory()
+        let originalMarks = marked.marks!
+        let source = ScreenshotHistory.Change(source: originalMarks)
+        let painted = ScreenshotHistory.Change(source: originalMarks, overlay: originalMarks)
+        history.record(from: .init(), to: source)
+        history.record(from: source, to: painted)
+        var cardAppearance = SavedLayout(screenshots: [original]).appearance
+        precondition(cardAppearance.padding == 0 && cardAppearance.corners == 0 && cardAppearance.shadowStrength == 0)
+        cardAppearance.padding = 73
+        cardAppearance.corners = 6
+        cardAppearance.shadowStrength = 80
+        cardAppearance.wallpaper = .bundled("Prism")
+        let custom = cardAppearance
+        cardAppearance.resetLayout()
+        precondition(cardAppearance.padding == 0 && cardAppearance.corners == 0 && cardAppearance.shadowStrength == 0)
+        precondition(cardAppearance.wallpaper == custom.wallpaper && cardAppearance.color == custom.color)
+        cardAppearance = custom
+        cardAppearance.resetBackground()
+        precondition(cardAppearance.wallpaper == nil && cardAppearance.padding == custom.padding && cardAppearance.corners == custom.corners)
+        precondition(history.undoTarget == source)
+        history.didApply(redo: false)
+        precondition(history.undoTarget == .init() && history.redoTarget == painted)
+        history.didApply(redo: true)
+        history.record(from: painted, to: .init())
+        precondition(history.undoTarget == painted)
+        history.didApply(redo: false)
+        precondition(history.redoTarget == .init())
+        let cropSize = CGSize(width: 400, height: 300)
+        let crop = ScreenshotCrop.adjust(ScreenshotCrop.full, x: -1, y: -1,
+                                         delta: CGSize(width: 100, height: 60), frame: cropSize)
+        precondition(ScreenshotCrop.pixels(crop, size: cropSize) == CGRect(x: 100, y: 60, width: 300, height: 240))
+        let moved = ScreenshotCrop.adjust(crop, x: 0, y: 0, delta: CGSize(width: -500, height: -800), frame: cropSize)
+        precondition(moved.origin == .zero && moved.size == crop.size)
+        checkCropRatios()
+        var cropped = painted
+        cropped.crop = crop
+        history.record(from: painted, to: cropped)
+        precondition(history.redoTarget == nil)
+        precondition(history.undoTarget == painted)
+        history.didApply(redo: false)
+        precondition(history.redoTarget == cropped)
+        var reopenedHistory = ScreenshotHistory()
+        reopenedHistory.removedSavedMark(before: source, after: .init())
+        precondition(reopenedHistory.undoTarget == nil && reopenedHistory.redoTarget == source)
+        precondition(EditColor.parse(" #77cAFA ")?.hex == "#77CAFA")
+        precondition(EditColor.parse("zzz") == nil)
+    }
+
+    static func checkCropRatios() {
+        for pixels in [CGSize(width: 1920, height: 1080), CGSize(width: 883, height: 1325)] {
+            let frame = CGSize(width: pixels.width / 3, height: pixels.height / 3)
+            let initial = CGRect(x: 0.1, y: 0.2, width: 0.7, height: 0.62)
+            for preset in ScreenshotCrop.Ratio.allCases {
+                let start = preset.fit(initial, pixels: pixels)
+                if preset == .free { precondition(start == initial) }
+                if preset == .original { precondition(abs(start.width - start.height) < 1e-8) }
+                let step = preset.block.map { $0.width / (pixels.width * start.width) }
+                for x in -1...1 {
+                    for y in -1...1 {
+                        for d: CGFloat in [-3000, -51, 0, 39, 3000] {
+                            let rect = ScreenshotCrop.adjust(start, x: x, y: y, delta: CGSize(width: d, height: d / 2),
+                                                             frame: frame, locked: true, pixelStep: step)
+                            precondition(!rect.isEmpty && ScreenshotCrop.full.insetBy(dx: -1e-8, dy: -1e-8).contains(rect))
+                            precondition(abs(rect.width / rect.height - start.width / start.height) < 1e-8)
+                            if x != 0 || y != 0 {
+                                precondition(abs(rect.midX - start.midX - CGFloat(x) * (rect.width - start.width) / 2) < 1e-8)
+                                precondition(abs(rect.midY - start.midY - CGFloat(y) * (rect.height - start.height) / 2) < 1e-8)
+                            }
+                            if let block = preset.block {
+                                let result = ScreenshotCrop.pixels(rect, size: pixels)
+                                precondition(result.width * block.height == result.height * block.width)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

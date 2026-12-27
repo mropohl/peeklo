@@ -3,7 +3,7 @@ import Foundation
 
 struct ScreenshotDetailLayout {
     let canvas: CGRect
-    let metadata: CGRect
+    let sidebar: CGRect
 
     var imageArea: CGRect {
         let padding = min(40, min(canvas.width, canvas.height) / 8)
@@ -12,17 +12,11 @@ struct ScreenshotDetailLayout {
 
     init(size: CGSize, toolbarHeight: CGFloat) {
         let inset = WindowToolbarLayout.sideInset
-        let top = WindowToolbarLayout.bottom + 16
-        let canvasTop = max(top, toolbarHeight + 16)
-        let bottom = size.height - 24
-        let right = size.width - inset
-        let metadataWidth = min(278, max(176, size.width * 0.24))
-        let gap: CGFloat = size.width < 650 ? 16 : 28
-        let metadataLeft = right - metadataWidth
-        metadata = CGRect(x: metadataLeft, y: top, width: metadataWidth, height: max(1, bottom - top))
-        let canvasRight = metadataLeft - gap
-
-        canvas = CGRect(x: inset, y: canvasTop, width: max(1, canvasRight - inset), height: max(1, bottom - canvasTop))
+        let top = max(WindowToolbarLayout.bottom, toolbarHeight) + 16
+        let height = max(1, size.height - 24 - top)
+        let width = min(288, max(204, size.width * 0.26))
+        sidebar = CGRect(x: size.width - inset - width, y: top, width: width, height: height)
+        canvas = CGRect(x: inset, y: top, width: max(1, sidebar.minX - 2 * inset), height: height)
     }
 
     func fit(_ size: CGSize, markupBounds: CGRect? = nil) -> CGRect {

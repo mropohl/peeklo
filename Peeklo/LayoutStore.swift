@@ -1,12 +1,7 @@
 import Foundation
 
 struct LayoutAppearance: Codable, Equatable, Sendable {
-    struct BackgroundColor: Codable, Equatable, Sendable {
-        var red: Double = 0.94
-        var green: Double = 0.93
-        var blue: Double = 0.97
-        var opacity: Double = 1
-    }
+    typealias BackgroundColor = EditColor
 
     enum Wallpaper: Codable, Equatable, Sendable {
         case bundled(String)
@@ -21,11 +16,23 @@ struct LayoutAppearance: Codable, Equatable, Sendable {
     }
 
     var arrangement: PresentationLayout.Arrangement = .row
-    var padding: Double = 40
-    var corners: Double = 12
-    var shadowStrength: Double = 40
+    var padding: Double = 0
+    var corners: Double = 0
+    var shadowStrength: Double = 0
     var color = BackgroundColor()
     var wallpaper: Wallpaper?
+
+    mutating func resetLayout() {
+        let defaults = LayoutAppearance()
+        padding = defaults.padding
+        corners = defaults.corners
+        shadowStrength = defaults.shadowStrength
+    }
+
+    mutating func resetBackground() {
+        color = BackgroundColor()
+        wallpaper = nil
+    }
 }
 
 struct SavedLayout: Codable, Equatable, Sendable {
@@ -59,14 +66,21 @@ struct LayoutPreset: Codable, Identifiable {
 struct LayoutStore: Sendable {
     let root: URL
 
-    func layout(for id: UUID) throws -> SavedLayout? {
-        let url = location("Drafts").appendingPathComponent(id.uuidString).appendingPathExtension("json")
-        return try read(SavedLayout.self, at: url)
+    private func draftURL(_ id: UUID) -> URL {
+        location("Drafts").appendingPathComponent(id.uuidString).appendingPathExtension("json")
     }
 
-    func save(_ layout: SavedLayout, for id: UUID) throws {
-        let url = location("Drafts").appendingPathComponent(id.uuidString).appendingPathExtension("json")
-        try write(JSONEncoder().encode(layout), to: url)
+    func layout(for id: UUID) throws -> SavedLayout? {
+        try read(SavedLayout.self, at: draftURL(id))
+    }
+
+    func save(_ layout: SavedLayout?, for id: UUID) throws {
+        if let layout {
+            try write(JSONEncoder().encode(layout), to: draftURL(id))
+        } else {
+            do { try FileManager.default.removeItem(at: draftURL(id)) }
+            catch let error as CocoaError where error.code == .fileNoSuchFile { return }
+        }
     }
 
     func presets() throws -> [LayoutPreset] {
@@ -101,5 +115,41 @@ struct LayoutStore: Sendable {
     private func write(_ data: Data, to url: URL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: url, options: .atomic)
+    }
+}
+
+/// One timeline per open screenshot. Only advance it after a successful disk write.
+struct ScreenshotHistory {
+    // Snapshots intentionally exclude layout settings, tile placement and backgrounds.
+    struct Change: Equatable {
+        var source: [ImageMark] = []
+        var overlay: [ImageMark] = []
+        var crop: CGRect?
+    }
+
+    private struct Entry {
+        let before: Change
+        let after: Change
+    }
+    private var past: [Entry] = []
+    private var future: [Entry] = []
+    var undoTarget: Change? { past.last?.before }
+    var redoTarget: Change? { future.last?.after }
+
+    mutating func record(from before: Change, to after: Change) {
+        guard before != after else { return }
+        past.append(Entry(before: before, after: after))
+        if past.count > 100 { past.removeFirst() }
+        future.removeAll()
+    }
+
+    mutating func removedSavedMark(before: Change, after: Change) {
+        future.append(Entry(before: after, after: before))
+    }
+
+    mutating func didApply(redo: Bool) {
+        if redo {
+            if let entry = future.popLast() { past.append(entry) }
+        } else if let entry = past.popLast() { future.append(entry) }
     }
 }

@@ -6,11 +6,13 @@ final class CaptureThumbnails {
         let id: UUID
         let image: NSImage
         let open: () -> Void
+        let edit: () -> Void
         let trash: () -> Bool
     }
 
     private var entries: [Entry] = []
     private let avatar: NSImage?
+    private weak var arrivingCard: NSView?
     private weak var arrivingAvatar: PeekloAvatarView?
     private var panel: NSPanel?
     private var screen: NSScreen?
@@ -23,10 +25,10 @@ final class CaptureThumbnails {
         self.avatar = avatar ?? NSImage(named: "PeekloAvatar")
     }
 
-    func show(_ image: NSImage, id: UUID, on screen: NSScreen, open: @escaping () -> Void, trash: @escaping () -> Bool) {
+    func show(_ image: NSImage, id: UUID, on screen: NSScreen, open: @escaping () -> Void, edit: (() -> Void)? = nil, trash: @escaping () -> Bool) {
         guard image.size.width > 0, image.size.height > 0 else { return }
         self.screen = screen
-        entries.append(Entry(id: id, image: image, open: open, trash: trash))
+        entries.append(Entry(id: id, image: image, open: open, edit: edit ?? open, trash: trash))
         updatePanel(newCapture: id)
     }
 
@@ -92,6 +94,20 @@ final class CaptureThumbnails {
 
     private func presentPanel() {
         panel?.orderFrontRegardless()
+        if let card = arrivingCard, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            let lift = CABasicAnimation(keyPath: "transform.translation.y")
+            lift.fromValue = -10
+            lift.toValue = 0
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 0.25
+            fade.toValue = 1
+            let arrival = CAAnimationGroup()
+            arrival.animations = [lift, fade]
+            arrival.duration = 0.19
+            arrival.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            card.layer?.add(arrival, forKey: "arrival")
+        }
+        arrivingCard = nil
         arrivingAvatar?.blink()
         arrivingAvatar = nil
     }
@@ -111,8 +127,13 @@ final class CaptureThumbnails {
     }
 
     private func makeCard(_ entry: Entry, frame: CGRect, isNew: Bool) -> NSView {
-        let card = NSView(frame: frame)
-        let preview = CaptureThumbnailButton(frame: card.bounds) { [weak self] in
+        let card = PreviewCard(frame: frame)
+        let geometry = CaptureThumbnailLayout.Card(bounds: card.bounds)
+        if isNew {
+            card.wantsLayer = true
+            arrivingCard = card
+        }
+        let preview = CaptureThumbnailButton(frame: geometry.image) { [weak self] in
             self?.dismiss(entry.id)
             entry.open()
         }
@@ -126,40 +147,87 @@ final class CaptureThumbnails {
         preview.layer?.masksToBounds = true
         card.addSubview(preview)
 
-        let close = control("xmark", label: "Dismiss thumbnail", rightInset: 4, in: card.bounds) { [weak self] in
+        let edit = control("pencil", label: "Edit screenshot", frame: geometry.buttons[0]) { [weak self] in
+            self?.dismiss(entry.id)
+            entry.edit()
+        }
+        let close = control("xmark", label: "Dismiss thumbnail", frame: geometry.buttons[1]) { [weak self] in
             self?.dismiss(entry.id)
         }
-        let trash = control("trash", label: "Move screenshot to Trash", rightInset: 32, in: card.bounds) { [weak self] in
+        let trash = control("trash", label: "Move screenshot to Trash", frame: geometry.buttons[2]) { [weak self] in
             if entry.trash() { self?.dismiss(entry.id) }
         }
+        trash.contentTintColor = .systemRed
+        card.install(preview: preview, controls: [edit, close, trash])
         if let avatar {
-            let inset: CGFloat = 6
-            let size = min(34, close.frame.minY - inset - 4)
-            let badge = PeekloAvatarView(frame: CGRect(x: inset, y: inset, width: size, height: size),
-                                               background: avatar)
+            let badge = PeekloAvatarView(frame: geometry.badge, background: avatar)
             badge.setAccessibilityElement(false)
-            preview.addSubview(badge)
+            card.addSubview(badge)
             if isNew { arrivingAvatar = badge }
         }
-        card.addSubview(trash)
-        card.addSubview(close)
         return card
     }
 
-    private func control(_ symbol: String, label: String, rightInset: CGFloat, in bounds: CGRect,
+    private func control(_ symbol: String, label: String, frame: CGRect,
                          action: @escaping () -> Void) -> NSButton {
-        let size: CGFloat = 24
-        let frame = CGRect(x: bounds.maxX - rightInset - size, y: bounds.maxY - 4 - size, width: size, height: size)
         let button = CaptureThumbnailButton(frame: frame, invoke: action)
         button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
-        button.contentTintColor = .white
+            .withSymbolConfiguration(.init(pointSize: 17, weight: .semibold))
+        button.contentTintColor = .labelColor
         button.setAccessibilityLabel(label)
         button.toolTip = label
-        button.wantsLayer = true
-        button.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.65).cgColor
-        button.layer?.cornerRadius = size / 2
         return button
+    }
+}
+
+final class PreviewCard: NSView {
+    private var controls: [NSGlassEffectView] = []
+    private weak var preview: NSButton?
+    private var tracking: NSTrackingArea?
+
+
+    func install(preview: NSButton, controls: [NSButton]) {
+        self.preview = preview
+        wantsLayer = true
+        self.controls = controls.map { button in
+            let glass = NSGlassEffectView(frame: button.frame)
+            glass.style = .regular
+            glass.cornerRadius = button.frame.height / 2
+            button.frame = glass.bounds
+            button.autoresizingMask = [.width, .height]
+            glass.contentView = button
+            addSubview(glass)
+            return glass
+        }
+        setHovered(false, animated: false)
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking { removeTrackingArea(tracking) }
+        let area = NSTrackingArea(rect: .zero, options: [.activeAlways, .mouseEnteredAndExited, .inVisibleRect],
+                                  owner: self, userInfo: nil)
+        tracking = area
+        addTrackingArea(area)
+        if let window {
+            let location = convert(window.mouseLocationOutsideOfEventStream, from: nil)
+            setHovered(visibleRect.contains(location), animated: false)
+        }
+    }
+
+    override func mouseEntered(with event: NSEvent) { setHovered(true) }
+    override func mouseExited(with event: NSEvent) { setHovered(false) }
+
+    func setHovered(_ inside: Bool, animated: Bool = true) {
+        let show = inside || NSWorkspace.shared.isVoiceOverEnabled || NSApp.isFullKeyboardAccessEnabled
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0.13 : 0
+            preview?.animator().alphaValue = show ? 0.9 : 1
+            for glass in controls {
+                (glass.contentView as? NSButton)?.isEnabled = show
+                glass.animator().alphaValue = show ? 1 : 0
+            }
+        }
     }
 }
 

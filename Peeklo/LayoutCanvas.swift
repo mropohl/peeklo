@@ -116,7 +116,7 @@ struct LayoutCanvas: View {
                     }
                 }
             if active || (drag?.target == index && !moving) {
-                shape.strokeBorder(Color.accentColor, lineWidth: 2)
+                shape.strokeBorder(PeekloPalette.accent, lineWidth: 2)
                     .allowsHitTesting(false).accessibilityHidden(true)
             }
         }
@@ -152,7 +152,7 @@ struct LayoutCanvas: View {
             .font(.system(size: 10, weight: .semibold))
             .foregroundStyle(.primary)
             .frame(width: 22, height: 22)
-            .background(.regularMaterial, in: .circle)
+            .glassEffect(.regular, in: .circle)
             .contentShape(.circle)
     }
 

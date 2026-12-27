@@ -37,6 +37,10 @@ enum CaptureAccess {
         return error.domain == SCStreamErrorDomain && (error.code == -3801 || !CGPreflightScreenCaptureAccess())
     }
 
+    static func openInputSettings() {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")!)
+    }
+
     static func openSettings() {
         let settings = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!
         NSWorkspace.shared.open(settings)

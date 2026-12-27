@@ -1,16 +1,28 @@
 import AppKit
 import SwiftUI
 
-struct GalleryOrigin {
-    let frame: CGRect
-    let image: CGImage
-}
-
 struct ScreenshotPreview: Identifiable {
     let id: UUID
-    let thumbnail: GalleryOrigin?
     let quickImage: CGImage?
     let navigationOrder: [UUID]
+    var openingImage: CGImage?
+    var openingVersion = 0
+    var cropping = false
+    var closing = false
+}
+
+struct ToolbarAvatar: View {
+    var body: some View {
+        let diameter = WindowToolbarLayout.height
+        // The 256 px asset has transparent margins. Fill the circle with its central 208 px.
+        let artwork = diameter * 256 / 208
+        PeekloMascot(blinkOnHover: true)
+            .frame(width: artwork, height: artwork)
+            .frame(width: diameter, height: diameter)
+            .clipShape(.circle)
+            .contentShape(.circle)
+            .accessibilityHidden(true)
+    }
 }
 
 struct GalleryView: View {
@@ -19,13 +31,15 @@ struct GalleryView: View {
     @ObservedObject var library: LibraryController
     let capture: () -> Void
     let importImages: () -> Void
-    let open: (Shot, GalleryOrigin?) -> Void
+    let open: (Shot, CGImage?) -> Void
     let openCaptureSetup: () -> Void
     let searchFocus: GallerySearchFocus
-    @State private var fadingPreview: UUID?
-    @State private var showOptions = false
+    @State private var galleryHidden = false
+    @State private var visibleTiles: [UUID: GalleryTileInfo] = [:]
+    @State private var returningID: UUID?
+    @State private var flyingBack = false
+    @State private var showFilters = false
     @State private var showMove = false
-    @State private var afterOptions: (() -> Void)?
     @State private var openSetupAfterSettings = false
     @State private var renameShot: Shot?
     @State private var name = ""
@@ -55,19 +69,32 @@ struct GalleryView: View {
                 ScreenshotDetail(
                     library: library, id: preview.id,
                     dismiss: { library.preview = nil },
-                    thumbnail: preview.thumbnail, quickImage: preview.quickImage, willOpen: {
-                        withAnimation(.easeOut(duration: 0.23)) { fadingPreview = preview.id }
+                    destination: visibleTiles[preview.id]?.frame,
+                    transitionImage: currentThumbnail(preview),
+                    willClose: { fly in
+                        flyingBack = fly
+                        withAnimation(.easeInOut(duration: 0.15).delay(0.025)) { returningID = preview.id }
+                    },
+                    quickImage: preview.quickImage, willOpen: {
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { galleryHidden = true }
                     }
                 )
                 .id(preview.id)
+                .transition(.identity)
+                .zIndex(1)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(nsColor: WindowSurfaces.canvas))
+        .coordinateSpace(name: "gallery-window")
+        .onPreferenceChange(GalleryTileLocations.self) { visibleTiles = $0 }
+        .background { WindowGlass() }
+        .tint(PeekloPalette.accent)
         .ignoresSafeArea()
         .onChange(of: library.preview?.id) { _, id in
+            returningID = nil
+            flyingBack = false
             if id != nil { searchFocus.endEditing() }
-            else { fadingPreview = nil }
+            else { galleryHidden = false }
         }
         .sheet(isPresented: $library.showSettings, onDismiss: {
             UserDefaults.standard.set(true, forKey: "setupSeen")
@@ -107,9 +134,21 @@ struct GalleryView: View {
         }
     }
 
+    private func currentThumbnail(_ preview: ScreenshotPreview) -> CGImage? {
+        let version = library.galleryVersions[preview.id, default: 0]
+        if let tile = visibleTiles[preview.id], tile.version == version { return tile.image }
+        return preview.openingVersion == version ? preview.openingImage : nil
+    }
+
+    private func hideTile(_ id: UUID) -> Bool {
+        guard !reduceMotion, let preview = library.preview, preview.id == id else { return false }
+        if returningID == id { return flyingBack }
+        return visibleTiles[id] != nil && currentThumbnail(preview) != nil
+    }
+
     private var keepGridVisible: Bool {
         guard let preview = library.preview else { return true }
-        return preview.thumbnail != nil && !reduceMotion && fadingPreview != preview.id
+        return returningID == preview.id || (!reduceMotion && !galleryHidden)
     }
 
     private var grid: some View {
@@ -121,15 +160,14 @@ struct GalleryView: View {
             let folders = library.showsFolderTiles ? library.galleryFolders : []
             VStack(alignment: .leading, spacing: 0) {
                 toolbar(inset: inset, width: width, selected: shots.filter { library.selection.ids.contains($0.id) })
-                    .opacity(library.preview == nil ? 1 : 0)
                     .zIndex(1)
                 if shots.isEmpty && folders.isEmpty {
-                    emptyGallery
+                    emptyGallery.padding(.bottom, 82)
                 } else {
                     shotGrid(shots, folders: folders, counts: counts, inset: inset, tileWidth: width < 560 ? 174 : 222)
                     .id(library.category)
                     .transition(.opacity)
-                    .scrollIndicators(.automatic)
+                    .scrollIndicators(library.preview == nil ? .automatic : .never)
                     .scrollClipDisabled()
                     .mask {
                         GeometryReader { geometry in
@@ -144,6 +182,14 @@ struct GalleryView: View {
                     }
                     .accessibilityLabel("Screenshot Library")
                 }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(alignment: .bottom) {
+                GallerySearchBar(query: $library.query, focus: searchFocus,
+                                 indexing: library.indexing, results: shots.count)
+                    .frame(width: WindowToolbarLayout.searchWidth(for: width))
+                    .padding(.bottom, 22)
+                    .disabled(library.preview != nil)
             }
             .padding(.top, WindowToolbarLayout.topInset)
             .onChange(of: shots.map(\.id)) { _, ids in
@@ -174,7 +220,7 @@ struct GalleryView: View {
                     .padding(.horizontal, inset)
                 }
                 .padding(.top, 28)
-                .padding(.bottom, 48)
+                .padding(.bottom, 104)
                 .frame(minHeight: viewport.size.height, alignment: .top)
                 .background {
                     Color.clear
@@ -193,8 +239,8 @@ struct GalleryView: View {
                 .overlay(alignment: .topLeading) {
                     if let rect = marquee?.rect {
                         Rectangle()
-                            .fill(Color.accentColor.opacity(0.14))
-                            .strokeBorder(Color.accentColor.opacity(0.8), lineWidth: 1)
+                            .fill(PeekloPalette.accent.opacity(0.14))
+                            .strokeBorder(PeekloPalette.accent.opacity(0.8), lineWidth: 1)
                             .frame(width: rect.width, height: rect.height)
                             .position(x: rect.midX, y: rect.midY)
                             .allowsHitTesting(false)
@@ -244,22 +290,34 @@ struct GalleryView: View {
                 .padding(.bottom, 17)
             }
             .frame(height: tileWidth / 1.22 + 27)
-            .scrollIndicators(.automatic)
+            .scrollIndicators(library.preview == nil ? .automatic : .never)
             .accessibilityLabel("Folders")
         }
     }
 
     private func screenshotTile(_ shot: Shot) -> some View {
-        GalleryTile(shot: shot, url: library.files.image(for: shot.id),
+        let textMatch = !library.query.isEmpty &&
+            shot.match(library.searchTerms, folder: library.folderName(for: shot.category)) == .text
+        return GalleryTile(shot: shot, textMatch: textMatch, library: library,
+                    version: library.galleryVersions[shot.id, default: 0],
                     selected: library.selection.ids.contains(shot.id),
-                    toggleSelection: { activate(shot, origin: nil, modifiers: .command) },
+                    toggleSelection: { activate(shot, thumbnail: nil, modifiers: .command) },
+                    edit: { thumbnail in
+                        searchFocus.endEditing()
+                        library.clickShot(shot.id, extending: false, toggling: false)
+                        open(shot, thumbnail)
+                    },
+                    copyImage: { library.copyImage(shot.id) },
+                    trash: { library.trash(shot) },
                     acceptsGroupDrop: { !draggingIDs.isEmpty && !draggingIDs.contains(shot.id) },
                     group: { ids in
             draggingIDs = []
             if let folder = library.groupScreenshots(ids, onto: shot.id) { browseFolder(folder) }
-        }) { origin in
-            activate(shot, origin: origin, modifiers: NSApp.currentEvent?.modifierFlags ?? NSEvent.modifierFlags)
+        }) { thumbnail in
+            activate(shot, thumbnail: thumbnail, modifiers: NSApp.currentEvent?.modifierFlags ?? NSEvent.modifierFlags)
         }
+        .opacity(hideTile(shot.id) ? 0 : 1)
+        .animation(nil, value: hideTile(shot.id))
         .background {
             GeometryReader { geo in
                 Color.clear.preference(key: GalleryTileFrames.self,
@@ -276,12 +334,12 @@ struct GalleryView: View {
         }
     }
 
-    private func activate(_ shot: Shot, origin: GalleryOrigin?, modifiers: NSEvent.ModifierFlags) {
+    private func activate(_ shot: Shot, thumbnail: CGImage?, modifiers: NSEvent.ModifierFlags) {
         searchFocus.endEditing()
         let extending = modifiers.contains(.shift)
         let toggling = modifiers.contains(.command)
         library.clickShot(shot.id, extending: extending, toggling: toggling)
-        if !extending && !toggling { open(shot, origin) }
+        if !extending && !toggling { open(shot, thumbnail) }
     }
 
     private func updateMarquee(_ drag: DragGesture.Value, in shots: [Shot]) {
@@ -303,8 +361,16 @@ struct GalleryView: View {
 
     private var emptyGallery: some View {
         let filtering = !library.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || library.tag != nil
-        let title = filtering ? "No Matching Screenshots" : (library.category == nil ? "No Screenshots Yet" : "This Folder Is Empty")
+        let title = filtering ? (library.indexing ? "Searching on This Mac…" : "No Matching Screenshots") : (library.category == nil ? "Take your first screenshot" : "This Folder Is Empty")
         return VStack(spacing: 14) {
+            if filtering || library.category != nil {
+                Image(systemName: filtering ? "magnifyingglass" : "folder")
+                    .font(.system(size: 36, weight: .light)).foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            } else {
+                PeekloMascot(blink: true).frame(width: 82, height: 82)
+                    .shadow(color: PeekloPalette.slate.opacity(0.22), radius: 12, y: 6)
+            }
             Text(title)
                 .peekloTitle(size: 22)
                 .accessibilityAddTraits(.isHeader)
@@ -315,7 +381,11 @@ struct GalleryView: View {
                 }
                 .buttonStyle(.glass)
                 .controlSize(.large)
-            } else if library.shots.isEmpty && library.category == nil {
+            } else if library.category != nil {
+                Text("Drag screenshots onto this folder in the library.").foregroundStyle(.secondary)
+                Button("Back to Library") { browseFolder(nil) }.buttonStyle(.glass)
+            } else if library.shots.isEmpty {
+                Text("Press \(library.shortcut) and drag to capture an area.").foregroundStyle(.secondary)
                 HStack(spacing: 8) {
                     Button(action: capture) { Label("Capture Region", systemImage: "viewfinder") }
                         .buttonStyle(.glassProminent)
@@ -331,49 +401,42 @@ struct GalleryView: View {
         WindowToolbar(inset: inset) {
             if let folder = library.category {
                 HStack(spacing: 10) {
-                    GlassControls {
-                        toolbarButton("Back to Library", symbol: "chevron.left") { browseFolder(nil) }
-                    }
+                    ToolbarBackButton(title: "Back to Library") { browseFolder(nil) }
                     folderTitle(for: folder)
                 }
             } else {
                 HStack(spacing: 7) {
-                    if selected.isEmpty, library.tag == nil,
-                   let background = NSImage(named: "PeekloAvatar") {
-                        GalleryTitleAvatar(background: background)
-                            .frame(width: 31, height: 31)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
+                    if selected.isEmpty, library.tag == nil {
+                        ToolbarAvatar()
                     }
                     Text(selected.isEmpty ? library.tag.map { "Tag: \($0)" } ?? "Peeklo" : "\(selected.count) Selected")
                         .peekloTitle()
+                        .contentTransition(.numericText())
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: selected.count)
                         .lineLimit(1)
                         .accessibilityAddTraits(.isHeader)
                 }
             }
         } actions: {
             if selected.isEmpty {
-                GlassControls {
+                GlassControls(iconEdges: .horizontal) {
                     if library.category == nil {
                         toolbarButton("New Folder", symbol: "folder.badge.plus") { createFolder(moving: []) }
                     }
-                    toolbarButton("Gallery Options", symbol: "ellipsis") { showOptions.toggle() }
-                    .popover(isPresented: $showOptions, arrowEdge: .top) {
-                        options.onDisappear {
-                            guard let action = afterOptions else { return }
-                            afterOptions = nil
-                            DispatchQueue.main.async(execute: action)
-                        }
+                    if !library.showsFolderTiles || !library.tags.isEmpty || library.tag != nil {
+                        toolbarButton("Sort and Filter", symbol: "line.3.horizontal.decrease") { showFilters.toggle() }
+                            .popover(isPresented: $showFilters, arrowEdge: .top) { filters }
                     }
-                    toolbarButton("Capture", symbol: "viewfinder", tooltip: "Capture Region  \(library.shortcut)", action: capture)
+                    toolbarButton("Import Screenshots…", symbol: "square.and.arrow.down", action: importImages)
+                }
+                GlassControls(prominent: true) {
+                    toolbarButton("Screenshot", symbol: "viewfinder", iconOnly: false,
+                                  tooltip: "Capture Region  \(library.shortcut)", action: capture)
                 }
             } else {
-                GlassControls {
+                GlassControls(iconEdges: width < 600 ? .horizontal : .trailing) {
                     toolbarButton("Copy", symbol: "document.on.document", iconOnly: width < 600) {
                         library.copySelectedImages()
-                    }
-                    toolbarButton("Create Layout…", symbol: "square.grid.2x2", iconOnly: width < 720) {
-                        openPresentation(selected)
                     }
                     toolbarButton("Move to Folder", symbol: "folder") { showMove.toggle() }
                         .popover(isPresented: $showMove, arrowEdge: .top) { folderList(moving: selected) }
@@ -381,9 +444,6 @@ struct GalleryView: View {
                     toolbarButton("Deselect All", symbol: "xmark") { library.replaceSelection([]) }
                 }
             }
-            GallerySearchBar(query: $library.query, focus: searchFocus)
-                .frame(width: WindowToolbarLayout.searchWidth(for: width))
-                .disabled(library.preview != nil)
         }
     }
 
@@ -481,13 +541,13 @@ struct GalleryView: View {
         }
     }
 
-    private var options: some View {
+    private var filters: some View {
         VStack(alignment: .leading, spacing: 4) {
             if !library.showsFolderTiles {
                 ForEach(LibraryController.Sort.allCases) { sort in
                     Button {
                         library.sort = sort
-                        showOptions = false
+                        showFilters = false
                     } label: {
                         HStack {
                             Text(sort.rawValue)
@@ -496,52 +556,35 @@ struct GalleryView: View {
                         }
                     }
                 }
-                Divider().padding(.vertical, 3)
             }
-            if !library.tags.isEmpty {
+            if !library.tags.isEmpty || library.tag != nil {
+                if !library.showsFolderTiles { Divider().padding(.vertical, 3) }
                 Menu("Tags") {
-                    Button("All Tags") { library.tag = nil; showOptions = false }
+                    Button("All Tags") { library.tag = nil; showFilters = false }
                     ForEach(library.tags, id: \.self) { tag in
-                        Button { library.tag = tag; showOptions = false } label: {
+                        Button { library.tag = tag; showFilters = false } label: {
                             if library.tag == tag { Label(tag, systemImage: "checkmark") } else { Text(tag) }
                         }
                     }
                 }
-                Divider().padding(.vertical, 3)
             }
-            Button("Import…") { closeOptions(then: importImages) }
-            Button("Settings…") { closeOptions { library.showSettings = true } }
         }
         .buttonStyle(.borderless)
         .padding(12)
         .frame(width: 165)
     }
 
-    private func closeOptions(then action: @escaping () -> Void) {
-        afterOptions = action
-        showOptions = false
-    }
-
-    private func openPresentation(_ shots: [Shot]) {
-        guard let first = shots.first else { return }
-        searchFocus.endEditing()
-        open(first, nil)
-        library.presentationIDs = shots.map(\.id)
-    }
-
     @ViewBuilder private func shotMenu(_ shot: Shot) -> some View {
         if library.selection.ids.contains(shot.id) {
             let selected = library.selectedShots
             Button("Copy") { library.copySelectedImages() }
-            Button("Create Layout…") { openPresentation(selected) }
             moveMenu(selected)
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(selected.map { library.files.image(for: $0.id) }) }
             Divider()
             Button("Move to Trash", role: .destructive) { library.trash(selected) }
         } else {
-            Button("Open") { open(shot, nil) }
+            Button("Edit") { open(shot, nil) }
             Button("Copy Image") { library.copyImage(shot.id) }
-            Button("Create Layout…") { openPresentation([shot]) }
             Button("Rename…") { name = shot.title; renameShot = shot }
             moveMenu([shot])
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([library.files.image(for: shot.id)]) }
@@ -562,14 +605,17 @@ struct GalleryView: View {
 
 }
 
-private struct GalleryTitleAvatar: NSViewRepresentable {
-    let background: NSImage
+private struct GalleryTileInfo: Equatable {
+    let frame: CGRect
+    let image: CGImage?
+    let version: Int
+}
 
-    func makeNSView(context: Context) -> PeekloAvatarView {
-        PeekloAvatarView(frame: .zero, background: background)
+private struct GalleryTileLocations: PreferenceKey {
+    static let defaultValue: [UUID: GalleryTileInfo] = [:]
+    static func reduce(value: inout [UUID: GalleryTileInfo], nextValue: () -> [UUID: GalleryTileInfo]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, newer in newer })
     }
-
-    func updateNSView(_ view: PeekloAvatarView, context: Context) {}
 }
 
 private struct GalleryTileFrames: PreferenceKey {
@@ -581,14 +627,20 @@ private struct GalleryTileFrames: PreferenceKey {
 
 private struct GalleryTile: View {
     let shot: Shot
-    let url: URL
+    let textMatch: Bool
+    let library: LibraryController
+    let version: Int
     let selected: Bool
     let toggleSelection: () -> Void
+    let edit: (CGImage?) -> Void
+    let copyImage: () -> Void
+    let trash: () -> Void
     let acceptsGroupDrop: () -> Bool
     let group: (Set<UUID>) -> Void
-    let open: (GalleryOrigin?) -> Void
-    @State private var image: CGImage?
-    @State private var anchor = TileAnchor()
+    let open: (CGImage?) -> Void
+    @State private var rendered: CGImage?
+    @State private var renderedVersion = -1
+    private var image: CGImage? { renderedVersion == version ? rendered : nil }
     @State private var hovered = false
     @State private var grouping = false
     @FocusState private var focused: Bool
@@ -596,13 +648,30 @@ private struct GalleryTile: View {
     @Environment(\.colorSchemeContrast) private var contrast
     private let tileShape = RoundedRectangle(cornerRadius: 22)
 
-    var body: some View {
+    private func quickAction(_ title: String, symbol: String, destructive: Bool = false,
+                             action: @escaping () -> Void) -> some View {
         Button {
-            if let image, let view = anchor.view, let window = view.window {
-                let frame = window.convertToScreen(view.convert(view.bounds, to: nil))
-                open(GalleryOrigin(frame: frame, image: image))
-            } else { open(nil) }
+            let flags = NSApp.currentEvent?.modifierFlags ?? NSEvent.modifierFlags
+            if flags.contains(.command) || flags.contains(.shift) {
+                open(image)
+            } else {
+                action()
+            }
         } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(destructive ? Color.red : Color.primary)
+                .frame(width: CaptureThumbnailLayout.buttonSize, height: CaptureThumbnailLayout.buttonSize)
+                .glassEffect(.regular.interactive(), in: .circle)
+                .contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .help(title)
+    }
+
+    var body: some View {
+        Button { open(image) } label: {
             Color(nsColor: .controlBackgroundColor).opacity(0.28)
                 .aspectRatio(1.22, contentMode: .fit)
                 .overlay {
@@ -613,13 +682,26 @@ private struct GalleryTile: View {
                         }
                     }
                 }
+                .overlay {
+                    if hovered && !grouping { Color.black.opacity(0.10) }
+                }
                 .clipShape(tileShape)
                 .overlay(tileShape.strokeBorder(.white.opacity(hovered ? 0.40 : 0.20)))
                 .overlay {
                     if selected || focused || grouping || contrast == .increased {
                         let highlighted = selected || focused || grouping
-                        tileShape.strokeBorder(highlighted ? Color.accentColor : Color.primary,
+                        tileShape.strokeBorder(highlighted ? PeekloPalette.accent : Color.primary,
                                                lineWidth: highlighted ? 3 : 1)
+                    }
+                }
+                .overlay(alignment: .bottomLeading) {
+                    if textMatch && !grouping && !hovered {
+                        Label("Text match", systemImage: "text.viewfinder")
+                            .font(.caption.weight(.medium))
+                            .padding(.horizontal, 10).padding(.vertical, 6)
+                            .glassEffect(.regular, in: .capsule)
+                            .padding(10)
+                            .allowsHitTesting(false)
                     }
                 }
                 .overlay(alignment: .bottom) {
@@ -628,7 +710,7 @@ private struct GalleryTile: View {
                             .font(.callout.weight(.semibold))
                             .padding(.horizontal, 11)
                             .padding(.vertical, 6)
-                            .background(.regularMaterial, in: .capsule)
+                            .glassEffect(.regular, in: .capsule)
                             .padding(10)
                             .allowsHitTesting(false)
                             .accessibilityHidden(true)
@@ -639,7 +721,7 @@ private struct GalleryTile: View {
                     if selected {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.system(size: 21, weight: .semibold))
-                            .foregroundStyle(.white, Color.accentColor)
+                            .foregroundStyle(.white, PeekloPalette.accent)
                             .padding(9)
                             .accessibilityHidden(true)
                     }
@@ -649,42 +731,48 @@ private struct GalleryTile: View {
                 .rotationEffect(.degrees(hovered && !grouping && !selected && !reduceMotion ? 3.2 : 0))
                 .offset(y: (grouping || hovered && !selected) && !reduceMotion ? -3 : 0)
                 .contentShape(tileShape)
-                .background(GeometryAnchor(anchor: anchor).allowsHitTesting(false))
         }
         .buttonStyle(.plain)
         .focused($focused)
-        .accessibilityLabel(shot.title)
+        .accessibilityLabel(textMatch ? shot.title + ", text match" : shot.title)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityAction(named: Text("Toggle Selection"), toggleSelection)
         .accessibilityValue(shot.capturedAt.formatted(date: .abbreviated, time: .shortened))
         .help("\(shot.title) · \(shot.capturedAt.formatted(date: .abbreviated, time: .shortened))")
+        .overlay {
+            if hovered && !grouping {
+                HStack(spacing: CaptureThumbnailLayout.buttonGap) {
+                    quickAction("Edit", symbol: "pencil") { edit(image) }
+                    quickAction("Copy Image", symbol: "document.on.document", action: copyImage)
+                    quickAction("Move to Trash", symbol: "trash", destructive: true, action: trash)
+                }
+                .shadow(color: .black.opacity(0.22), radius: 5, y: 2)
+                .transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.94)))
+            }
+        }
         .onDrop(of: [GalleryFolderDrop.type],
                 delegate: GalleryFolderDrop.Target(targeted: $grouping, accepts: acceptsGroupDrop, receive: group))
         .zIndex(hovered || focused || grouping ? 1 : 0)
         .animation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.82), value: grouping)
         .onHover { active in withAnimation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.82)) { hovered = active } }
-        .task(id: url) {
-            let path = url
-            let loaded = await Task.detached(priority: .utility) { ShotFiles.galleryThumbnail(of: path) }.value
-            if !Task.isCancelled { image = loaded }
+        .background {
+            GeometryReader { geo in
+                Color.clear.preference(key: GalleryTileLocations.self,
+                    value: [shot.id: GalleryTileInfo(frame: geo.frame(in: .named("gallery-window")), image: image, version: renderedVersion)])
+            }
+            .allowsHitTesting(false)
+        }
+        .task(id: version) {
+            if version > 0 && library.preview != nil {
+                do { try await Task.sleep(for: .milliseconds(60)) } catch { return }
+            }
+            let loaded = await library.galleryImage(for: shot.id)
+            if !Task.isCancelled {
+                rendered = loaded
+                renderedVersion = version
+            }
         }
     }
-}
-
-private final class TileAnchor {
-    weak var view: NSView?
-}
-
-private struct GeometryAnchor: NSViewRepresentable {
-    let anchor: TileAnchor
-
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        anchor.view = view
-        return view
-    }
-
-    func updateNSView(_ view: NSView, context: Context) {}
 }
 
 private struct SetupView: View {
@@ -692,17 +780,21 @@ private struct SetupView: View {
     let captureSetup: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var showGmail = false
+    @State private var showBackup = false
+    @AppStorage("windowTransparency") private var transparency = WindowGlass.defaultTransparency
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         VStack(alignment: .leading, spacing: 19) {
             HStack(spacing: 11) {
-                Image(systemName: "viewfinder").font(.system(size: 25, weight: .medium)).foregroundStyle(.secondary)
+                PeekloMascot(blink: true).frame(width: 36, height: 36)
                 Text("Peeklo settings").peekloTitle()
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(.glass)
             }
             HStack {
-                Label("Capture shortcut  \(library.shortcut)", systemImage: "keyboard").font(.headline)
+                Label("Capture shortcut  \(library.shortcut)", systemImage: "keyboard").peekloHeadline()
                 Spacer()
                 Button("Capture Setup…", action: captureSetup).buttonStyle(.glass)
             }
@@ -711,6 +803,22 @@ private struct SetupView: View {
                 Toggle("Require redactions before copying or saving", isOn: $library.privacyMode)
                 Text("New captures stay off the clipboard until you review them in Markup.")
                     .font(.caption).foregroundStyle(.secondary)
+            }
+            Divider()
+            HStack(spacing: 12) {
+                Label("Window transparency", systemImage: "square.on.square")
+                Spacer()
+                if reduceTransparency || contrast == .increased {
+                    Text("Off in Accessibility").foregroundStyle(.secondary)
+                        .help("Reduce Transparency or Increase Contrast is enabled in macOS.")
+                } else {
+                    Slider(value: $transparency, in: WindowGlass.range, step: 0.05)
+                        .frame(width: 146)
+                        .accessibilityLabel("Window transparency")
+                        .accessibilityValue(transparency.formatted(.percent))
+                    Text(transparency.formatted(.percent)).monospacedDigit()
+                        .frame(width: 40, alignment: .trailing)
+                }
             }
             if library.gmail.hasClient {
                 Divider()
@@ -722,13 +830,14 @@ private struct SetupView: View {
             }
             Divider()
             HStack {
-                Label("Local screenshot storage", systemImage: "internaldrive").font(.system(size: 12, weight: .medium))
+                Label("Data & Backup", systemImage: "externaldrive.badge.timemachine").font(.system(size: 12, weight: .medium))
                 Spacer()
-                Button("Show in Finder") { NSWorkspace.shared.open(library.files.root) }.buttonStyle(.glass)
+                Button("Manage…") { showBackup = true }.buttonStyle(.glass)
             }
         }
         .padding(25)
         .frame(width: 500)
+        .sheet(isPresented: $showBackup) { BackupSettings(library: library) }
         .sheet(isPresented: $showGmail) { GmailSettings(gmail: library.gmail) }
     }
 

@@ -12,9 +12,9 @@ final class PeekloAvatarView: NSView {
 
     required init?(coder: NSCoder) { nil }
 
-    func blink() {
+    func blink(immediately: Bool = false) {
         guard blinkStart == nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
-        blinkStart = ProcessInfo.processInfo.systemUptime
+        blinkStart = ProcessInfo.processInfo.systemUptime - (immediately ? CaptureAvatarBlink.delay : 0)
         let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] timer in
             MainActor.assumeIsolated {
                 guard let self else { timer.invalidate(); return }
@@ -50,7 +50,22 @@ final class PeekloAvatarView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
+        // Apply the blue light only inside the avatar’s alpha mask.
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        context.saveGState()
+        context.beginTransparencyLayer(auxiliaryInfo: nil)
         background.draw(in: bounds, from: .zero, operation: .sourceOver, fraction: 1)
+        context.setBlendMode(.sourceAtop)
+        context.setAlpha(0.74)
+        if let texture = PeekloPalette.texture {
+            texture.draw(in: bounds, from: .zero, operation: .sourceAtop, fraction: 1)
+        } else {
+            NSGradient(colors: [NSColor(PeekloPalette.mist), NSColor(PeekloPalette.sky), NSColor(PeekloPalette.ocean)])?
+                .draw(from: CGPoint(x: bounds.minX, y: bounds.maxY),
+                      to: CGPoint(x: bounds.maxX, y: bounds.minY), options: [])
+        }
+        context.endTransparencyLayer()
+        context.restoreGState()
         NSColor(srgbRed: 0.99, green: 0.97, blue: 0.92, alpha: 1).setFill()
         let positions: [(x: CGFloat, height: CGFloat)] = [(0.368, 0.253), (0.523, 0.239)]
         let width = bounds.width * 0.108

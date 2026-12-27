@@ -20,6 +20,12 @@ struct ClipboardCopy {
     }
 }
 
+private extension EditColor {
+    func ink(alpha: CGFloat = 1) -> CGColor {
+        CGColor(srgbRed: red, green: green, blue: blue, alpha: alpha)
+    }
+}
+
 enum MarkupRender {
     struct Drawing {
         private let source: CGRect
@@ -56,15 +62,15 @@ enum MarkupRender {
             defer { context.restoreGState() }
             if !element.extendsCanvas { context.clip(to: source) }
             switch element.ink {
-            case .arrow(let path):
-                context.setFillColor(CGColor(red: 1, green: 0.26, blue: 0.19, alpha: 1))
+            case .stroke(let path):
+                context.setFillColor((element.color ?? .defaultInk).ink())
                 context.addPath(path)
                 context.fillPath()
             case .highlight:
-                context.setFillColor(CGColor(red: 1, green: 0.84, blue: 0.16, alpha: 0.38))
+                context.setFillColor(element.color?.ink(alpha: 0.38) ?? CGColor(red: 1, green: 0.84, blue: 0.16, alpha: 0.38))
                 context.fill(element.bounds)
             case .text(let label, let padding, let ascent):
-                context.setFillColor(CGColor(gray: 0.07, alpha: 0.94))
+                context.setFillColor(CGColor(gray: element.color?.needsDarkText == false ? 1 : 0.07, alpha: element.color == nil ? 0.94 : 1))
                 context.addPath(CGPath(roundedRect: element.bounds, cornerWidth: padding, cornerHeight: padding, transform: nil))
                 context.fillPath()
                 context.translateBy(x: element.bounds.minX + padding, y: element.bounds.minY + ascent + padding)
@@ -73,22 +79,28 @@ enum MarkupRender {
                 context.textPosition = .zero
                 CTLineDraw(label, context)
             case .redaction:
-                context.setFillColor(CGColor(gray: 0, alpha: 1))
+                context.setFillColor(element.color?.ink() ?? CGColor(gray: 0, alpha: 1))
                 context.fill(element.bounds)
             }
         }
     }
 
-    static func png(_ source: URL, marks: [ImageMark]) throws -> Data {
+    static func png(_ source: URL, marks: [ImageMark], crop: CGRect? = nil) throws -> Data {
+        try encodePNG(render(source, marks: marks, crop: crop))
+    }
+
+    static func render(_ source: URL, marks: [ImageMark], crop: CGRect?, maxSize: CGFloat? = nil) throws -> CGImage {
         guard let file = CGImageSourceCreateWithURL(source as CFURL, nil),
               let image = CGImageSourceCreateImageAtIndex(file, 0, nil) else { throw PeekloError.unsupportedImage }
         let size = CGSize(width: image.width, height: image.height)
         let drawing = Drawing(marks, size: size)
-        let extent = drawing.bounds.integral
+        let extent = crop.map { ScreenshotCrop.pixels($0, size: size) } ?? drawing.bounds.integral
         let pixelCount = extent.width * extent.height
         // Keep extreme letterbox annotations from requesting an impractically large bitmap.
+        let scale = maxSize.map { min(1, $0 / max(extent.width, extent.height)) } ?? 1
         guard pixelCount <= max(size.width * size.height, 128_000_000),
-              let width = Int(exactly: extent.width), let height = Int(exactly: extent.height) else {
+              let width = Int(exactly: ceil(extent.width * scale)),
+              let height = Int(exactly: ceil(extent.height * scale)) else {
             throw PeekloError.service("The annotated image is too large to export. Move the markup closer to the screenshot.")
         }
         guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
@@ -97,6 +109,7 @@ enum MarkupRender {
             throw PeekloError.service("Peeklo couldn’t render the edited image.")
         }
 
+        context.scaleBy(x: CGFloat(width) / extent.width, y: CGFloat(height) / extent.height)
         context.clear(CGRect(origin: .zero, size: extent.size))
         context.draw(image, in: CGRect(x: -extent.minX, y: extent.maxY - size.height, width: size.width, height: size.height))
         context.translateBy(x: -extent.minX, y: extent.maxY)
@@ -105,7 +118,7 @@ enum MarkupRender {
         guard let flattened = context.makeImage() else {
             throw PeekloError.service("Peeklo couldn’t render the edited image.")
         }
-        return try encodePNG(flattened)
+        return flattened
     }
 
     static func encodePNG(_ image: CGImage) throws -> Data {
@@ -125,13 +138,14 @@ enum MarkupRender {
 
     private struct Element {
         enum Ink {
-            case arrow(CGPath)
+            case stroke(CGPath)
             case highlight
             case text(CTLine, padding: CGFloat, ascent: CGFloat)
             case redaction
         }
 
         let tool: ImageMark.Tool
+        let color: EditColor?
         let extendsCanvas: Bool
         let bounds: CGRect
         let ink: Ink
@@ -142,19 +156,38 @@ enum MarkupRender {
             guard start.x.isFinite, start.y.isFinite, end.x.isFinite, end.y.isFinite else { return nil }
             let line = max(2, min(size.width, size.height) * 0.008)
             tool = mark.tool
+            color = mark.color
             extendsCanvas = mark.extendsCanvas == true
             switch mark.tool {
-            case .arrow:
-                let angle = atan2(end.y - start.y, end.x - start.x)
-                let head = min(line * 4, hypot(end.x - start.x, end.y - start.y) * 0.47)
-                let left = CGPoint(x: end.x - head * cos(angle - 0.55), y: end.y - head * sin(angle - 0.55))
-                let right = CGPoint(x: end.x - head * cos(angle + 0.55), y: end.y - head * sin(angle + 0.55))
+            case .arrow, .line, .pen, .rectangle, .oval:
                 let path = CGMutablePath()
-                path.move(to: start); path.addLine(to: end)
-                path.move(to: left); path.addLine(to: end); path.addLine(to: right)
+                switch mark.tool {
+                case .rectangle: path.addRect(scaled(mark.rect, to: size))
+                case .oval: path.addEllipse(in: scaled(mark.rect, to: size))
+                case .pen:
+                    path.move(to: start)
+                    for point in mark.points ?? [] {
+                        let next = CGPoint(x: point.x * size.width, y: point.y * size.height)
+                        guard next.x.isFinite, next.y.isFinite else { return nil }
+                        path.addLine(to: next)
+                    }
+                    path.addLine(to: end)
+                default:
+                    path.move(to: start)
+                    path.addLine(to: end)
+                }
+                if mark.tool == .arrow {
+                    let angle = atan2(end.y - start.y, end.x - start.x)
+                    let head = min(line * 4, hypot(end.x - start.x, end.y - start.y) * 0.47)
+                    let left = CGPoint(x: end.x - head * cos(angle - 0.55), y: end.y - head * sin(angle - 0.55))
+                    let right = CGPoint(x: end.x - head * cos(angle + 0.55), y: end.y - head * sin(angle + 0.55))
+                    path.move(to: left)
+                    path.addLine(to: end)
+                    path.addLine(to: right)
+                }
                 let stroke = path.copy(strokingWithWidth: line, lineCap: .round, lineJoin: .round, miterLimit: 0)
                 bounds = stroke.boundingBoxOfPath
-                ink = .arrow(stroke)
+                ink = .stroke(stroke)
             case .highlight:
                 bounds = scaled(mark.rect, to: size)
                 ink = .highlight
@@ -165,7 +198,7 @@ enum MarkupRender {
             case .text:
                 guard !mark.text.isEmpty else { return nil }
                 let font = CTFontCreateWithName("Helvetica-Bold" as CFString, max(11, line * 3.7), nil)
-                let attributes = [kCTFontAttributeName: font, kCTForegroundColorAttributeName: CGColor(gray: 1, alpha: 1)] as [CFString: Any]
+                let attributes = [kCTFontAttributeName: font, kCTForegroundColorAttributeName: mark.color?.ink() ?? CGColor(gray: 1, alpha: 1)] as [CFString: Any]
                 let attributed = CFAttributedStringCreate(nil, mark.text as CFString, attributes as CFDictionary)!
                 let label = CTLineCreateWithAttributedString(attributed)
                 var ascent: CGFloat = 0, descent: CGFloat = 0

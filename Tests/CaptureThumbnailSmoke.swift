@@ -42,7 +42,7 @@ enum CaptureThumbnailSmoke {
             try require(visiblePanel == nil, "The new capture should stay hidden until capture ends")
             thumbnails.setHidden(false)
             if index == ids.count - 1 {
-                guard let badge = cards.last?.subviews.first?.subviews.first(where: { $0 is PeekloAvatarView }) else {
+                guard let badge = cards.last?.subviews.first(where: { $0 is PeekloAvatarView }) else {
                     throw Failure("Missing thumbnail avatar")
                 }
                 try verifyRenderedBlink(badge)
@@ -59,16 +59,21 @@ enum CaptureThumbnailSmoke {
         try require(app.keyWindow === window, "Showing the thumbnail changed focus")
         for card in cards {
             guard let preview = card.subviews.first as? NSButton,
-                  let badge = preview.subviews.first(where: { $0 is PeekloAvatarView }),
-                  let close = card.subviews.last as? NSButton else {
-                throw Failure("Missing thumbnail avatar or controls")
-            }
+                  let badge = card.subviews.first(where: { $0 is PeekloAvatarView }),
+                  let hover = card as? PreviewCard else { throw Failure("Missing preview") }
             try require(preview.image === image, "The avatar should be a separate preview layer")
-            try require(preview.bounds.contains(badge.frame) && badge.frame.maxY < close.frame.minY,
-                        "The avatar should fit below the thumbnail controls")
-            let point = NSPoint(x: badge.frame.midX, y: badge.frame.midY)
-            try require(preview.hitTest(card.convert(point, from: preview)) === preview,
-                        "Clicks over the avatar should reach the preview button")
+            try require(badge.frame.midY == preview.frame.maxY && badge.frame.midX == preview.frame.midX,
+                        "The avatar should sit halfway above the top edge")
+            hover.setHovered(true, animated: false)
+            let surfaces = card.subviews.compactMap { $0 as? NSGlassEffectView }
+            let controls = surfaces.compactMap { $0.contentView as? NSButton }
+            try require(surfaces.count == 3 && surfaces.allSatisfy {
+                $0.style == .regular && $0.cornerRadius == $0.frame.height / 2 && $0.frame.midY == preview.frame.midY
+            }, "Hover controls should use centered circular glass")
+            try require(controls.map(\.toolTip) == ["Edit screenshot", "Dismiss thumbnail", "Move screenshot to Trash"],
+                        "Hover actions should be ordered edit, dismiss and delete")
+            try require(controls.allSatisfy { $0.isEnabled },
+                        "All three controls should be centered and active on hover")
         }
         try require(board.pasteboardItems?.count == 3, "The clipboard should have three separate PNG items")
         let fileURLs = board.readObjects(forClasses: [NSURL.self],
@@ -83,7 +88,7 @@ enum CaptureThumbnailSmoke {
         try require(cards.count == 3, "Hiding for capture should preserve the stack")
         try require(removed.isEmpty && board.pasteboardItems?.count == 3, "Hiding for capture should keep the batch")
 
-        guard let close = cards[1].subviews.last as? NSButton else { throw Failure("Missing dismiss button") }
+        guard let close = (cards[1].subviews[2] as? NSGlassEffectView)?.contentView as? NSButton else { throw Failure("Missing dismiss button") }
         try require(close.acceptsFirstMouse(for: nil), "Dismiss should respond while Peeklo is inactive")
         close.performClick(nil)
         try require(cards.count == 2 && opened == 0 && removed == [[ids[1]]], "Dismiss should remove only its preview")
@@ -91,14 +96,15 @@ enum CaptureThumbnailSmoke {
                     "Dismissing a preview should drop that image from the batch")
         try require(clipboard.latestCapture == ids[2], "Dismissing an earlier preview should keep the latest image")
 
-        guard let failedTrash = cards[0].subviews[1] as? NSButton,
-              let trash = cards[1].subviews[1] as? NSButton,
-              let lastClose = cards[1].subviews[2] as? NSButton else {
+        for case let card as PreviewCard in cards { card.setHovered(true, animated: false) }
+        guard let failedTrash = (cards[0].subviews[3] as? NSGlassEffectView)?.contentView as? NSButton,
+              let trash = (cards[1].subviews[3] as? NSGlassEffectView)?.contentView as? NSButton,
+              let lastClose = (cards[1].subviews[2] as? NSGlassEffectView)?.contentView as? NSButton else {
             throw Failure("Missing thumbnail controls")
         }
         try require(trash.toolTip == "Move screenshot to Trash" && trash.acceptsFirstMouse(for: nil),
                     "Trash should be labeled and respond while Peeklo is inactive")
-        try require(trash.frame.maxX < lastClose.frame.minX && trash.frame.midY == lastClose.frame.midY,
+        try require(cards[1].subviews[2].frame.maxX < cards[1].subviews[3].frame.minX && lastClose.isEnabled,
                     "Trash and dismiss should sit next to each other with separate hit targets")
         failedTrash.performClick(nil)
         try require(trashAttempts == [ids[0]] && cards.count == 2 && board.pasteboardItems?.count == 2,
@@ -138,6 +144,14 @@ enum CaptureThumbnailSmoke {
         try clipboard.append(latest, url: nextURL)
         thumbnails.show(image, id: latest, on: screen, open: { opened += 1 }, trash: { false })
         thumbnails.dismissAll()
+        var edits = 0
+        thumbnails.show(image, id: latest, on: screen, open: { opened += 1 }, edit: { edits += 1 }, trash: { false })
+        guard let card = cards.first as? PreviewCard, let edit = (card.subviews[1] as? NSGlassEffectView)?.contentView as? NSButton else {
+            throw Failure("Missing Edit button")
+        }
+        card.setHovered(true, animated: false)
+        edit.performClick(nil)
+        try require(edits == 1 && opened == 1 && visiblePanel == nil, "Edit should dismiss and enter markup")
         try require(removed.last == [latest] && (board.pasteboardItems ?? []).isEmpty,
                     "Dismissing all previews should clear their batch")
         let removals = removed.count

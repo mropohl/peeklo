@@ -7,7 +7,7 @@ struct GmailSettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Label("Gmail", systemImage: "envelope").font(.headline)
+                Label("Gmail", systemImage: "envelope").peekloHeadline()
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
             }
