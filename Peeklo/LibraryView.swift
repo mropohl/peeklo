@@ -824,6 +824,8 @@ private struct SetupView: View {
                 Button("Capture Setup…", action: captureSetup).buttonStyle(.glass)
             }
             Divider()
+            LoginItemSettings()
+            Divider()
             VStack(alignment: .leading, spacing: 10) {
                 Toggle("Require redactions before copying or saving", isOn: $library.privacyMode)
                 Text("New captures stay off the clipboard until you review them in Markup.")

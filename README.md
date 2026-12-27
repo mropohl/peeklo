@@ -4,12 +4,12 @@
 
 Capture a region, find it later by text or color, and share an edited PNG. Peeklo is a free, open-source native Mac app. Your library stays on your Mac.
 
-**[Download Peeklo 0.12.3](https://github.com/mropohl/peeklo/releases/download/v0.12.3/Peeklo-0.12.3-macOS-Apple-silicon.zip)** · [Watch the 40-second walkthrough](https://mropohl.github.io/peeklo/assets/peeklo-demo.mp4) · [Website](https://mropohl.github.io/peeklo/) · [Release notes and checksum](https://github.com/mropohl/peeklo/releases/tag/v0.12.3)
+**[Download Peeklo 0.12.4](https://github.com/mropohl/peeklo/releases/download/v0.12.4/Peeklo-0.12.4-macOS-Apple-silicon.zip)** · [Watch the 40-second walkthrough](https://mropohl.github.io/peeklo/assets/peeklo-demo.mp4) · [Website](https://mropohl.github.io/peeklo/) · [Release notes and checksum](https://github.com/mropohl/peeklo/releases/tag/v0.12.4)
 
 Apple silicon · macOS 26 or later · [First launch instructions](#install-or-update) · [Contribute](#contributing) · [MIT License](LICENSE)
 
 > [!IMPORTANT]
-> **First launch on macOS** — Peeklo 0.12.3 isn’t notarized by Apple. Try opening the app first. If macOS can’t verify it and you trust the download, go to **System Settings → Privacy & Security**, scroll down to **Open Anyway** next to Peeklo, then confirm with **Open**. [Apple’s guide](https://support.apple.com/en-us/102445)
+> **First launch on macOS** — Peeklo 0.12.4 isn’t notarized by Apple. Try opening the app first. If macOS can’t verify it and you trust the download, go to **System Settings → Privacy & Security**, scroll down to **Open Anyway** next to Peeklo, then confirm with **Open**. [Apple’s guide](https://support.apple.com/en-us/102445)
 
 ![Peeklo gallery with folders, edited screenshots and a floating search field](docs/assets/gallery.png)
 
@@ -24,7 +24,7 @@ Apple silicon · macOS 26 or later · [First launch instructions](#install-or-up
 | --- | --- |
 | ![An arrow points to Friday’s peak on a chart](docs/assets/markup.png) | ![Launch notes framed by the Apricot wallpaper](docs/assets/layout.png) |
 
-**New in 0.12.3** — Delete a folder without losing its screenshots. Right-click the folder and choose **Delete Folder…**. After you confirm, Peeklo moves the screenshots to **Unsorted**.
+**New in 0.12.4** — Enable **Open at Login** to start Peeklo quietly in the menu bar. Closing the gallery hides the Dock icon and keeps your capture shortcut active.
 
 **New in 0.12.1** — The icon, onboarding and controls share a warm palette. Gallery thumbnails have tighter spacing, softer shadows and a subtle edge. Choose **Apricot** in Background to use the same gradient in your exports.
 
@@ -38,6 +38,8 @@ This build is ad-hoc signed and has not been notarized by Apple. If macOS blocks
 
 On first launch, the two corners of the Peeklo app icon slide into place and its eyes blink before setup. Click or press Escape, Return or Space to skip the intro. Reduce Motion, VoiceOver and resumed setup go straight to the guide. The guide walks through screen access and the capture shortcut. The gallery opens after you complete or skip setup. Open **Settings → Capture Setup** to replay the intro and revisit the guide.
 
+- Turn on **Settings → Open at Login** to start Peeklo in the menu bar when you sign in to this Mac. If prompted, approve Peeklo in **Login Items**.
+- Close the gallery to hide Peeklo from the Dock. The capture shortcut stays active. Choose **Open Gallery** from the menu bar to bring it back, or **Quit Peeklo** to stop it completely.
 - Use **⌥⌘⇧4** or **Capture Region** in the menu bar. Peeklo freezes the visible screen before opening the selector so you can capture a tooltip or hover state. Drag a region, or press **Escape** to cancel.
 - To use **⌘⇧4**, go to **System Settings → Keyboard → Keyboard Shortcuts → Screenshots** and turn off **Save picture of selected area as a file**. Then enable **Use ⌘⇧4 for region capture** in Peeklo Settings. Apple owns the binding as long as its shortcut is enabled. Peeklo uses its alternate chord when it detects this conflict.
 - In **Capture permissions**, choose **Grant Access** for Screen Recording. Input Monitoring is optional and enables dismissing previews after paste. Peeklo checks again when you return from System Settings. If macOS requires it, quit and reopen the same installed copy. Both capture commands check access before starting and return to the checklist if it is missing. You can choose **Set Up Later** to work with imported images.

@@ -64,11 +64,11 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWi
         let app = NSApplication.shared
         let desktop = Desktop()
         app.delegate = desktop
-        app.setActivationPolicy(.regular)
         withExtendedLifetime(desktop) { app.run() }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let loginLaunch = LoginItem.isLoginLaunch(NSAppleEventManager.shared().currentAppleEvent)
         createMainMenu()
         captureThumbnails.onRemove = { [weak self] in self?.dropFromClipboardBatch($0) }
         capturePrivacyObservation = library.$privacyMode.sink { [weak self] isPrivate in
@@ -90,7 +90,9 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWi
         if hasCompletedSetup {
             createStatusItem()
             startPasteMonitorIfEnabled()
-            openGalleryOrPendingScreenshot()
+            if !loginLaunch || pendingScreenshot != nil {
+                openGalleryOrPendingScreenshot()
+            }
         } else {
             showCaptureSetup()
         }
@@ -100,6 +102,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWi
         capturePasteMonitor.stop()
         captureThumbnails.onRemove = nil
         captureThumbnails.dismissAll()
+        window?.delegate = nil
         setupWindow?.delegate = nil
         hotKey?.stop()
         if let systemCapture, systemCapture.isRunning { systemCapture.terminate() }
@@ -203,7 +206,13 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWi
     }
 
     func windowWillClose(_ notification: Notification) {
-        guard let closing = notification.object as? NSWindow, closing === setupWindow else { return }
+        guard let closing = notification.object as? NSWindow else { return }
+        if closing === window {
+            // Only a real close should hide the Dock icon. Capture temporarily orders the gallery out.
+            if setupWindow == nil { NSApp.setActivationPolicy(.accessory) }
+            return
+        }
+        guard closing === setupWindow else { return }
         welcome?.close()
         welcome = nil
         setupWindow = nil
@@ -239,6 +248,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWi
     }
 
     private func showWindow() {
+        if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
         if let setupWindow {
             (welcome ?? setupWindow).makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
@@ -255,6 +265,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSWi
             main.cancelAction = { [weak self] in self?.cancelWindowAction() == true }
             main.browseAction = { [weak self] direction in self?.browseScreenshot(direction) == true }
             main.isReleasedWhenClosed = false
+            main.delegate = self
             main.minSize = NSSize(width: 460, height: 390)
             main.isOpaque = false
             main.backgroundColor = .clear

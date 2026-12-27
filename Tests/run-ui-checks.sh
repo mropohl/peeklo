@@ -36,3 +36,6 @@ for source in Peeklo/*.swift; do
 done
 xcrun swiftc -parse-as-library "${sources[@]}" Tests/FolderChecks.swift -o "$output/folders"
 "$output/folders"
+
+xcrun swiftc -parse-as-library Peeklo/LoginItem.swift Tests/LoginItemChecks.swift -o "$output/login"
+"$output/login"
