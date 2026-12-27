@@ -26,24 +26,3 @@ for (const [index, tab] of tabs.entries()) {
     showPreview(tabs[next], true);
   });
 }
-
-const configuredRepository = document.querySelector('meta[name="peeklo-repository"]')?.content;
-const pagesOwner = location.hostname.match(/^([a-z\d-]+)\.github\.io$/i)?.[1];
-const pagesProject = location.pathname.split("/").filter(Boolean)[0];
-const repository = configuredRepository || (pagesOwner && pagesProject ? `${pagesOwner}/${pagesProject}` : "");
-if (/^[a-z\d-]+\/[a-z\d._-]+$/i.test(repository)) {
-  const source = `https://github.com/${repository}`;
-  for (const link of document.querySelectorAll("[data-github]")) {
-    link.href = link.dataset.github === "releases" ? `${source}/releases` : source;
-    link.hidden = false;
-  }
-
-  const download = document.querySelector('meta[name="peeklo-download"]')?.content;
-  if (download?.startsWith(`${source}/releases/download/`) && download.endsWith(".zip")) {
-    const link = document.querySelector('[data-github="releases"]');
-    link.href = download;
-    link.firstChild.textContent = "Download for Mac ";
-    document.querySelector(".release-note").textContent =
-      "On first launch, macOS can block Peeklo. Open System Settings → Privacy & Security and click Open Anyway.";
-  }
-}

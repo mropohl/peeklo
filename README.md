@@ -118,10 +118,10 @@ By default, the script produces an ad hoc signed app for local testing. Move it 
 
 ### GitHub Releases and Pages
 
-GitHub Pages serves the landing page from `main` → `/docs`. The site's release button points to GitHub Releases until a verified download is ready.
+GitHub Pages serves the landing page from `main` → `/docs`. The download buttons link directly to the release ZIP.
 
 On your Mac, clone the repo and check out the exact commit you intend to release. Run the notarized build above, check the ZIP on a clean Mac account, and publish that ZIP from the same commit. Use the version in `Info.plist` for the tag and include the SHA-256 checksum printed by the build script in the release notes.
 
-Once the release is public, add `<meta name="peeklo-download" content="RELEASE_ASSET_URL">` in `docs/index.html`, using the direct GitHub release asset URL. Push the page update to `main` to switch the site button to the download.
+After verifying the published asset, update both download links, the version number and the release notes link in `docs/index.html`. Push the page update to `main`.
 
 Without a paid Apple Developer Program membership, leave both variables unset and package the ad-hoc signed app yourself with `ditto -c -k --sequesterRsrc --keepParent dist/Peeklo.app Peeklo-VERSION-macOS-Apple-silicon.zip`. Gatekeeper rejects that build, so include the **Open Anyway** steps from [Install or update](#install-or-update) in the release notes.
