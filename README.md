@@ -2,11 +2,11 @@
 
 # Peeklo for Mac
 
-Capture a region, find it later by text or color, and share an edited PNG. Peeklo is a free native Mac app. Your library stays on your Mac.
+Capture a region, find it later by text or color, and share an edited PNG. Peeklo is a free, open-source native Mac app. Your library stays on your Mac.
 
 **[Download Peeklo 0.12.1](https://github.com/mropohl/peeklo/releases/download/v0.12.1/Peeklo-0.12.1-macOS-Apple-silicon.zip)** · [Watch the 40-second walkthrough](https://mropohl.github.io/peeklo/assets/peeklo-demo.mp4) · [Website](https://mropohl.github.io/peeklo/) · [Release notes and checksum](https://github.com/mropohl/peeklo/releases/tag/v0.12.1)
 
-Apple silicon · macOS 26 or later · [First launch instructions](#install-or-update)
+Apple silicon · macOS 26 or later · [First launch instructions](#install-or-update) · [Contribute](#contributing) · [MIT License](LICENSE)
 
 ![Peeklo gallery with folders, edited screenshots and a floating search field](docs/assets/gallery.png)
 
@@ -102,6 +102,17 @@ PEEKLO_GMAIL_OAUTH_CLIENT=/absolute/path/to/desktop-client.json ./build-app.sh
 ```
 
 The file is packaged with the app. On fresh installs, Gmail appears when the app includes a configured client.
+
+## Contributing
+
+Feedback and pull requests are welcome.
+
+- [Open an issue](https://github.com/mropohl/peeklo/issues/new) to share feedback, suggest a feature or report a bug. For bugs, include your macOS and Peeklo versions, what you tried and what happened. Remove private information from screenshots before posting.
+- [Open a pull request](https://github.com/mropohl/peeklo/compare) from your fork to `main`. Describe the change and how you tested it. A screenshot or short recording helps reviewers understand visual changes.
+
+## License
+
+Peeklo is available under the [MIT License](LICENSE). You can use, copy, modify, distribute and sell the software. Include the copyright and permission notices in copies or substantial portions of the software.
 
 ## Build from source
 
