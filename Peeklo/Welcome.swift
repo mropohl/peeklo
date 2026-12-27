@@ -80,13 +80,13 @@ private struct WelcomeScene: View {
     var body: some View {
         ZStack {
             PeekloPalette.atmosphere.opacity(solid ? 1 : 0.86)
-            Color(red: 0.04, green: 0.11, blue: 0.23).opacity(0.21)
-            RadialGradient(colors: [PeekloPalette.ocean.opacity(0.45), .clear], center: .center,
+            Color(red: 0.26, green: 0.045, blue: 0.02).opacity(0.21)
+            RadialGradient(colors: [PeekloPalette.brick.opacity(0.45), .clear], center: .center,
                            startRadius: 50, endRadius: 420)
             VStack(spacing: 22) {
                 BrandIcon(animate: true)
                     .frame(width: 184, height: 184)
-                    .shadow(color: PeekloPalette.ocean.opacity(0.42), radius: 20, y: 10)
+                    .shadow(color: PeekloPalette.brick.opacity(0.42), radius: 20, y: 10)
                     .scaleEffect(entered ? 1 : 0.72)
                     .offset(y: entered ? 0 : 20)
                 Text("Peeklo")

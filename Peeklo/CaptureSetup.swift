@@ -100,21 +100,21 @@ struct CaptureSetupView: View {
                 for x in stride(from: 10.0, to: size.width, by: 16) {
                     for y in stride(from: 10.0, to: size.height, by: 16) {
                         context.fill(Path(ellipseIn: CGRect(x: x, y: y, width: 2, height: 2)),
-                                     with: .color(PeekloPalette.slate.opacity(0.20)))
+                                     with: .color(PeekloPalette.tangerine.opacity(0.20)))
                     }
                 }
             }
             HStack(spacing: 18) {
                 BrandIcon()
                     .frame(width: 106, height: 106)
-                    .shadow(color: PeekloPalette.ocean.opacity(0.22), radius: 8, y: 4)
+                    .shadow(color: PeekloPalette.brick.opacity(0.22), radius: 8, y: 4)
                 if step == .shortcut {
                     HStack(spacing: 7) {
                         ForEach(Array(library.shortcut), id: \.self) { key in
                             Text(String(key)).font(.system(size: 25, weight: .medium, design: .rounded))
                                 .frame(width: 48, height: 48)
                                 .background(.background, in: .rect(cornerRadius: 10))
-                                .shadow(color: PeekloPalette.slate.opacity(0.22), radius: 0, y: 4)
+                                .shadow(color: PeekloPalette.tangerine.opacity(0.22), radius: 0, y: 4)
                         }
                     }
                     .transition(.opacity.combined(with: .scale(scale: 0.92)))

@@ -1,50 +1,50 @@
 :root {
   font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
-  color: #132745;
-  background: #f7faff;
-  --muted: #465d7b;
+  color: #351d17;
+  background: #fffaf6;
+  --muted: #74564b;
 }
 * { box-sizing: border-box }
-body { margin: 0; background: radial-gradient(ellipse 65% 520px at 50% 0, #e6f1ff, transparent) }
+body { margin: 0; background: radial-gradient(ellipse 65% 520px at 50% 0, #ffe9cb, transparent) }
 .shell { width: min(1100px, 92%); margin: auto }
 header, nav, .brand, footer, .button, .tabs { display: flex; align-items: center }
 header, footer { justify-content: space-between; padding: 20px 0 }
 .brand { gap: 6px; font-size: 23px; font-weight: 730; letter-spacing: -.035em }
 nav { gap: 26px; font-size: 14px; font-weight: 550 }
 a { color: inherit; text-decoration: none }
-a:hover { color: #195bb7 }
-:focus-visible { outline: 3px solid #2371bd; outline-offset: 4px }
-.pill, .tabs { border-radius: 50px; background: #ffffffab; border: 1px solid #d7e4f5 }
+a:hover { color: #bd4208 }
+:focus-visible { outline: 3px solid #b7410b; outline-offset: 4px }
+.pill, .tabs { border-radius: 50px; background: #ffffffab; border: 1px solid #f2dacc }
 .pill { padding: 7px 18px }
 .hero, #install { text-align: center }
 .hero { padding: clamp(36px,5vw,72px) 0 38px }
 h1,h2,h3,p { margin: 0 }
 h1,h2 { line-height: 1.07; letter-spacing: -.04em; text-wrap: balance }
 h1 { font-size: clamp(46px,6.4vw,82px) }
-h1 span { background: linear-gradient(107deg,#2677be,#224996 68%,#655ca6); background-clip: text; color: transparent }
+h1 span { background: linear-gradient(107deg,#e88300,#db4506 68%,#b61c16); background-clip: text; color: transparent }
 p, small, footer { color: var(--muted) }
 .hero p { font-size: clamp(17px,1.8vw,22px); line-height: 1.45; letter-spacing: -.015em; margin: 20px auto 25px }
-.button { display: inline-flex; gap: 10px; background: linear-gradient(#276fc1,#1e55a1); color: white; padding: 14px 26px; border-radius: 50px; font-weight: 600; box-shadow: inset 0 1px #ffffff40, 0 5px 16px #224e9426 }
+.button { display: inline-flex; gap: 10px; background: linear-gradient(#d95106,#b83107); color: white; padding: 14px 26px; border-radius: 50px; font-weight: 600; box-shadow: inset 0 1px #ffffff40, 0 5px 16px #a3420a26 }
 .button:hover { filter: brightness(1.09); color: white }
 small { display: block; margin-top: 13px }
 small a { text-decoration: underline; text-underline-offset: 3px }
-.tabs { margin: 0 auto 18px; width: fit-content; padding: 4px; box-shadow: 0 6px 22px #143c7109 }
+.tabs { margin: 0 auto 18px; width: fit-content; padding: 4px; box-shadow: 0 6px 22px #82320c09 }
 button { padding: 8px 20px; border: 0; background: transparent; font: 580 14px/1.4 -apple-system,sans-serif; color: var(--muted); border-radius: 50px; cursor: pointer }
-button:hover { background: #e8f1ff }
-button[aria-selected=true] { background: #183962; color: white }
+button:hover { background: #ffedd5 }
+button[aria-selected=true] { background: #632615; color: white }
 .stage {
   padding: clamp(14px,5vw,64px);
   border-radius: clamp(20px,3vw,40px);
-  background: radial-gradient(ellipse at top left,#c8edff,transparent 58%),radial-gradient(ellipse at 100% 34%,#8382ba,transparent 55%),radial-gradient(ellipse at 30% 115%,#8babdc,transparent 60%),#264777;
+  background: #f07a18 url("assets/apricot.jpg") center / 100% 100%;
   overflow: hidden;
 }
-.stage img { width: 100%; height: auto; display: block; border-radius: 2% / 2.84%; box-shadow: 0 18px 55px #091a4852; cursor: zoom-in }
+.stage img { width: 100%; height: auto; display: block; border-radius: 2% / 2.84%; box-shadow: 0 18px 55px #6a1d0252; cursor: zoom-in }
 #features { padding: clamp(60px,8vw,110px) 2% }
 h2 { font-size: clamp(34px,4.6vw,55px) }
 .grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 5%; margin-top: 44px }
-kbd { display: inline-block; background: #e4eeff; color: #214c8c; border-radius: 10px; padding: 5px 10px; font: 600 15px/22px ui-monospace, monospace }
+kbd { display: inline-block; background: #ffe8c9; color: #9b3909; border-radius: 10px; padding: 5px 10px; font: 600 15px/22px ui-monospace, monospace }
 h3 { font-size: 21px; letter-spacing: -.025em; margin: 14px 0 6px }
-#install { border-radius: 32px; background: linear-gradient(140deg,#e1f2ff,#e9ebfc); padding: 48px 6% }
+#install { border-radius: 32px; background: linear-gradient(140deg,#fff0d1,#ffded2); padding: 48px 6% }
 #install > p { margin: 14px 0 22px }
 .instructions { max-width: 650px; text-align: left; margin: 34px auto 0; font-size: 15px }
 .instructions h3 { font-size: 17px; margin-top: 22px }
@@ -60,3 +60,5 @@ footer { font-size: 14px; padding: 32px 0 }
   .stage { padding: 10px }
 }
 @media(forced-colors:active) { h1 span {color: CanvasText} }
+video { display: block; width: 100%; height: auto; border-radius: clamp(20px,3vw,40px); background: #f07a18 }
+@media(max-width:440px) { .tabs button { padding-inline: 10px; font-size: 13px } }

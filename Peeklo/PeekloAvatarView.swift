@@ -50,7 +50,7 @@ final class PeekloAvatarView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        // Apply the blue light only inside the avatar’s alpha mask.
+        // Apply the warm light only inside the avatar’s alpha mask.
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         context.saveGState()
         context.beginTransparencyLayer(auxiliaryInfo: nil)
@@ -60,7 +60,7 @@ final class PeekloAvatarView: NSView {
         if let texture = PeekloPalette.texture {
             texture.draw(in: bounds, from: .zero, operation: .sourceAtop, fraction: 1)
         } else {
-            NSGradient(colors: [NSColor(PeekloPalette.mist), NSColor(PeekloPalette.sky), NSColor(PeekloPalette.ocean)])?
+            NSGradient(colors: [NSColor(PeekloPalette.honey), NSColor(PeekloPalette.gold), NSColor(PeekloPalette.brick)])?
                 .draw(from: CGPoint(x: bounds.minX, y: bounds.maxY),
                       to: CGPoint(x: bounds.maxX, y: bounds.minY), options: [])
         }

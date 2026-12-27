@@ -4,9 +4,9 @@ import SwiftUI
 enum WindowSurfaces {
     static let canvas = NSColor(name: nil) { appearance in
         if appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua {
-            return NSColor(srgbRed: 32 / 255, green: 33 / 255, blue: 36 / 255, alpha: 1)
+            return NSColor(srgbRed: 35 / 255, green: 32 / 255, blue: 30 / 255, alpha: 1)
         }
-        return NSColor(srgbRed: 252 / 255, green: 252 / 255, blue: 252 / 255, alpha: 1)
+        return NSColor(srgbRed: 254 / 255, green: 252 / 255, blue: 249 / 255, alpha: 1)
     }
 }
 

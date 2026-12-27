@@ -1,20 +1,20 @@
 import SwiftUI
 
 enum PeekloPalette {
-    static let mist = Color(red: 0.81, green: 0.89, blue: 0.95)
-    static let sky = Color(red: 0.52, green: 0.72, blue: 0.93)
-    static let slate = Color(red: 0.32, green: 0.45, blue: 0.65)
-    static let ocean = Color(red: 0.15, green: 0.27, blue: 0.47)
-    static let violet = Color(red: 0.45, green: 0.43, blue: 0.62)
+    static let honey = Color(red: 1, green: 0.86, blue: 0.47)
+    static let gold = Color(red: 0.97, green: 0.68, blue: 0.31)
+    static let tangerine = Color(red: 0.95, green: 0.47, blue: 0.09)
+    static let brick = Color(red: 0.92, green: 0.20, blue: 0.03)
+    static let coral = Color(red: 0.96, green: 0.23, blue: 0.12)
     static let accent = Color(nsColor: NSColor(name: nil) { appearance in
         if appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua {
-            return NSColor(srgbRed: 0.55, green: 0.78, blue: 1, alpha: 1)
+            return NSColor(srgbRed: 1, green: 0.65, blue: 0.22, alpha: 1)
         }
-        return NSColor(srgbRed: 0.13, green: 0.35, blue: 0.62, alpha: 1)
+        return NSColor(srgbRed: 0.76, green: 0.24, blue: 0.015, alpha: 1)
     })
 
     static var icon: LinearGradient {
-        LinearGradient(colors: [sky, slate, ocean], startPoint: .topLeading, endPoint: .bottomTrailing)
+        LinearGradient(colors: [gold, tangerine, brick], startPoint: .bottom, endPoint: .topTrailing)
     }
 
     static let texture = Bundle.main.url(forResource: "Atmosphere", withExtension: "png", subdirectory: "Branding")
@@ -34,9 +34,9 @@ enum PeekloPalette {
             [0, 0.50], [0.55, 0.43], [1, 0.58],
             [0, 1], [0.65, 1], [1, 1]
         ], colors: [
-            slate, violet, mist,
-            mist, slate, sky,
-            mist, ocean, slate
+            tangerine, coral, honey,
+            honey, tangerine, gold,
+            honey, brick, tangerine
         ])
     }
 }

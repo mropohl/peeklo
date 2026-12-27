@@ -103,7 +103,7 @@ struct ExtractReview: View {
                             if active { selected.remove(line.id) } else { selected.insert(line.id) }
                         } label: {
                             RoundedRectangle(cornerRadius: 3)
-                                .fill(PeekloPalette.sky.opacity(active ? 0.32 : 0))
+                                .fill(PeekloPalette.gold.opacity(active ? 0.32 : 0))
                                 .strokeBorder(PeekloPalette.accent.opacity(active ? 0.9 : 0.35), lineWidth: 1)
                                 .contentShape(.rect)
                         }

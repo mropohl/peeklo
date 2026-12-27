@@ -3,6 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 private enum BuiltInLayoutWallpaper: String, CaseIterable, Identifiable {
+    case apricot = "Apricot"
     case prism = "Prism"
     case veil = "Veil"
     case ember = "Ember"

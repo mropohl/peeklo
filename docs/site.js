@@ -10,6 +10,11 @@ function showPreview(tab, focus = false) {
   for (const panel of panels) {
     panel.hidden = panel.dataset.panel !== tab.dataset.demo;
   }
+  const watching = tab.dataset.demo === "video";
+  document.querySelector(".stage").hidden = watching;
+  const video = document.querySelector("video");
+  if (!watching) video.pause();
+  else if (!focus) video.play().catch(() => {});
   if (focus) tab.focus();
 }
 

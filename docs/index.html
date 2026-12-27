@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Peeklo — A searchable screenshot library for Mac</title>
   <meta name="description" content="Capture, search and edit screenshots on your Mac. Find text and colors, crop, annotate and share a PNG. Free for Apple silicon Macs with macOS 26 or later.">
-  <meta name="theme-color" content="#f6faff">
+  <meta name="theme-color" content="#fffaf6">
   <meta property="og:title" content="Peeklo for Mac">
   <meta property="og:description" content="Find a screenshot by the words or colors you remember.">
   <meta property="og:image" content="https://mropohl.github.io/peeklo/assets/gallery.png">
@@ -26,34 +26,40 @@
     <section class="hero">
       <h1>A home for your <span>screenshots.</span></h1>
       <p>Find a screenshot by the words or colors you remember. <br>Crop it, mark it up, and share a PNG. All on your Mac.</p>
-      <a class="button" href="https://github.com/mropohl/peeklo/releases/download/v0.12.0/Peeklo-0.12.0-macOS-Apple-silicon.zip"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3q0 2 2 2h12q2 0 2-2v-3"/></svg>Download for Mac</a>
+      <a class="button" href="https://github.com/mropohl/peeklo/releases/download/v0.12.1/Peeklo-0.12.1-macOS-Apple-silicon.zip"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3q0 2 2 2h12q2 0 2-2v-3"/></svg>Download for Mac</a>
       <small>Free · Apple silicon · macOS 26+ · <a href="#install">First launch</a></small>
     </section>
     <section class="demo" aria-label="Explore Peeklo">
-      <div class="tabs" role="tablist" aria-label="App screenshots">
+      <div class="tabs" role="tablist" aria-label="App previews">
         <button id="gallery" role="tab" aria-controls="gallery-panel" aria-selected="true" data-demo="gallery">Gallery</button>
         <button id="markup" role="tab" aria-controls="markup-panel" aria-selected="false" tabindex="-1" data-demo="markup">Markup</button>
         <button id="layout" role="tab" aria-controls="layout-panel" aria-selected="false" tabindex="-1" data-demo="layout">Layout</button>
+        <button id="video" role="tab" aria-controls="video-panel" aria-selected="false" tabindex="-1" data-demo="video">Video</button>
       </div>
       <div class="stage">
         <a id="gallery-panel" role="tabpanel" aria-labelledby="gallery" data-panel="gallery" href="assets/gallery.png"><img src="assets/gallery.png" alt="Peeklo gallery with folders, edited thumbnails and a floating search field." width="2100" height="1480" fetchpriority="high"></a>
         <a id="markup-panel" role="tabpanel" aria-labelledby="markup" data-panel="markup" href="assets/markup.png" hidden><img src="assets/markup.png" alt="An arrow marks the busiest day in a weekly visits chart beside Peeklo’s markup tools." width="2100" height="1480"></a>
-        <a id="layout-panel" role="tabpanel" aria-labelledby="layout" data-panel="layout" href="assets/layout.png" hidden><img src="assets/layout.png" alt="Launch notes on a blue background with adjustable padding and rounded corners." width="2100" height="1480"></a>
+        <a id="layout-panel" role="tabpanel" aria-labelledby="layout" data-panel="layout" href="assets/layout.png" hidden><img src="assets/layout.png" alt="Launch notes on a warm background with adjustable padding and rounded corners." width="2100" height="1480"></a>
+      </div>
+      <div id="video-panel" role="tabpanel" aria-labelledby="video" data-panel="video" hidden>
+        <video controls playsinline muted preload="metadata" width="1920" height="1200" src="assets/peeklo-demo.mp4" aria-label="Silent walkthrough of text and color search, markup, cropping, layout and PNG export">
+          <a href="assets/peeklo-demo.mp4">Download the Peeklo walkthrough</a>
+        </video>
       </div>
     </section>
     <section id="features">
       <h2>From capture to copy.</h2>
       <div class="grid">
         <article><kbd>⌥⌘⇧4</kbd><h3>Capture a region</h3><p>Drag over any part of your screen. Peeklo saves the shot in your gallery and puts a preview within reach.</p></article>
-        <article><kbd>color:blue</kbd><h3>Search by sight</h3><p>Start typing in the gallery. Try <strong>color:blue invoice</strong> to find blue screenshots containing “invoice”. Text and color recognition run locally.</p></article>
+        <article><kbd>color:orange</kbd><h3>Search by sight</h3><p>Start typing in the gallery. Try <strong>color:orange invoice</strong> to find orange screenshots containing “invoice”. Text and color recognition run locally.</p></article>
         <article><kbd>⌘C</kbd><h3>Share the edited shot</h3><p>Crop to a preset ratio, draw an arrow, or cover private details. Add a background and copy or save your finished PNG.</p></article>
       </div>
     </section>
     <section id="install">
       <img src="assets/peeklo.png" width="82" height="82" alt="">
       <h2>Get Peeklo for Mac.</h2>
-      <p>Version 0.12.0 · Apple silicon · macOS 26 or later</p>
-      <a class="button" href="https://github.com/mropohl/peeklo/releases/download/v0.12.0/Peeklo-0.12.0-macOS-Apple-silicon.zip">Download Peeklo free</a>
+      <p>Version 0.12.1 · Apple silicon · macOS 26 or later</p>
+      <a class="button" href="https://github.com/mropohl/peeklo/releases/download/v0.12.1/Peeklo-0.12.1-macOS-Apple-silicon.zip">Download Peeklo free</a>
       <div class="instructions">
         <h3>First launch</h3>
         <p>Unzip the download and move Peeklo to Applications. This build isn’t notarized by Apple. If macOS blocks it, click <strong>Done</strong>, then open <strong>System Settings → Privacy &amp; Security</strong> and choose <strong>Open Anyway</strong> for Peeklo.</p>
@@ -62,6 +68,6 @@
       </div>
     </section>
   </main>
-  <footer class="shell"><span>Peeklo for Mac</span><a href="https://github.com/mropohl/peeklo/releases/tag/v0.12.0">Release notes &amp; checksum ↗</a></footer>
+  <footer class="shell"><span>Peeklo for Mac</span><a href="https://github.com/mropohl/peeklo/releases/tag/v0.12.1">Release notes &amp; checksum ↗</a></footer>
 </body>
 </html>

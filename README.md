@@ -1,16 +1,33 @@
+<img src="docs/assets/peeklo.png" alt="" width="88">
+
 # Peeklo for Mac
 
-Peeklo is always free to download and use. [Peeklo website](https://mropohl.github.io/peeklo/)
+Capture a region, find it later by text or color, and share an edited PNG. Peeklo is a free native Mac app. Your library stays on your Mac.
 
-New captures are saved to the gallery and stack at the bottom right. The Peeklo avatar blinks once as each floating preview appears when Reduce Motion is off. Click a thumbnail to open the full view or click its × to dismiss it. Click its trash button to move the screenshot to the Mac’s Trash. Captures are placed on the clipboard as separate PNG images and files. The clipboard holds only the captures whose previews are still showing. Closing, opening or trashing a preview drops it from the batch. Pasting all images requires an app that accepts multiple clipboard items. To clear the previews for the current batch after pressing **⌘V**, choose **Dismiss Previews After ⌘V** from the Peeklo menu bar icon and allow Input Monitoring in macOS. The optional redaction setting keeps new captures off the clipboard until you explicitly copy a reviewed image.
+**[Download Peeklo 0.12.1](https://github.com/mropohl/peeklo/releases/download/v0.12.1/Peeklo-0.12.1-macOS-Apple-silicon.zip)** · [Watch the 40-second walkthrough](https://mropohl.github.io/peeklo/assets/peeklo-demo.mp4) · [Website](https://mropohl.github.io/peeklo/) · [Release notes and checksum](https://github.com/mropohl/peeklo/releases/tag/v0.12.1)
 
-In the full view, the image fits inside a lightly tinted canvas at its original aspect ratio. A scrollable inspector sits to the right of the canvas. Open Peeklo from the Dock or menu bar for a gallery of saved screenshots. Hover over a screenshot to edit it, copy it or move it to the Trash. Use the down-arrow toolbar button to import screenshots and **Peeklo → Settings** for preferences. Gallery thumbnails include saved crops, markup, backgrounds and layouts. Click a thumbnail to expand it into the editor with Markup active. Use **←** and **→** to browse screenshots in the order they appeared when you opened the detail view. The back arrow returns you to the gallery. Escape leaves editing and then closes the screenshot. The gallery and full view share a frosted background with Liquid Glass controls that adapts to the system appearance. Adjust **Settings → Window transparency** from 0% to 50%. Reduce Transparency and Increase Contrast keep the window opaque. Peeklo follows the system’s Reduce Motion setting.
+Apple silicon · macOS 26 or later · [First launch instructions](#install-or-update)
+
+![Peeklo gallery with folders, edited screenshots and a floating search field](docs/assets/gallery.png)
+
+## Get started
+
+1. **Capture** with **⌥⌘⇧4** or choose **Screenshot** in the toolbar. Drag to select an area.
+2. **Find** a shot by typing in the gallery. Try `color:orange invoice` to combine a color with a word. Text recognition runs on-device.
+3. **Edit** a thumbnail to crop, draw, redact or extract text. Save a layout preset to reuse your background and spacing.
+4. **Share** with **Copy** or **Save**. The edited thumbnail appears in the gallery when you go back.
+
+| Markup | Layout |
+| --- | --- |
+| ![An arrow points to Friday’s peak on a chart](docs/assets/markup.png) | ![Launch notes framed by the Apricot wallpaper](docs/assets/layout.png) |
+
+**New in 0.12.1** — The icon, onboarding and controls share a warm palette. Gallery thumbnails have tighter spacing, softer shadows and a subtle edge. Choose **Apricot** in Background to use the same gradient in your exports.
 
 ## Install or update
 
 Quit the previous build and move its app bundle out of Applications. Move `Peeklo.app` into Applications and open it from there. Use **Settings → Capture Setup** to check access after an update.
 
-Releases that aren't notarized are blocked the first time you open them. Click **Done**, open **System Settings → Privacy & Security**, and click **Open Anyway** next to Peeklo.
+This build is ad-hoc signed and has not been notarized by Apple. If macOS blocks the first launch, click **Done**, open **System Settings → Privacy & Security**, and click **Open Anyway** next to Peeklo.
 
 ## Capture
 
@@ -22,7 +39,11 @@ On first launch, the two corners of the Peeklo app icon slide into place and its
 - Choose **Capture with macOS Selector** in the Peeklo menu to use the original capture path. You can also press Apple’s **⌃⌘⇧4** to copy a region, then choose **Paste Screenshot** from the Peeklo menu bar icon. That saves the clipboard image and offers the same floating thumbnail.
 - **Copy** puts the PNG on the clipboard. **Move to Trash** asks for confirmation before moving screenshots and their metadata to the macOS Trash. **Escape** leaves editing or closes the screenshot.
 
+Floating previews stack in the bottom right. Hover to edit, dismiss or move a capture to the Trash. Unless redaction review is enabled, the clipboard holds the captures whose previews are visible. Opening, dismissing or deleting a preview removes it from the batch. Enable dismissal after paste in the menu bar to clear the stack when you press **⌘V**.
+
 ## Gallery
+
+Hover over a thumbnail to edit, copy or delete it. Use **←** and **→** to browse in the editor. Import existing images with the down-arrow button in the gallery.
 
 - **⌘-click** toggles individual screenshots. **⇧-click** selects a range in the current order. Drag from between thumbnails to select a rectangle, or use **⌘A** to select all visible results. Press **Escape** to clear the selection.
 - Use the selection controls to copy, move to a folder, or move to Trash. **⌘C** copies PNG items for apps that accept multiple clipboard images. **⌘⌫** moves the selection to Trash. The optional redaction setting requires saved redactions on every copied item.
@@ -34,7 +55,7 @@ On first launch, the two corners of the Peeklo app icon slide into place and its
 
 Peeklo stores screenshots, markup, layouts, metadata, and recognized text on your Mac. Search combines words across screenshot names, folders, tags, dates (including YYYY-MM-DD), capture details and text recognized by Apple Vision on this Mac. A **Text match** badge indicates that a result relied on recognized text. Peeklo indexes missing text in the background, including after a restore. Search covers the original image even after cropping or redacting it.
 
-Use the palette in Search to filter by a prominent color in the original image. For example, **color:blue invoice** requires blue pixels and a match for invoice. Plain **blue** also matches the word in text and names. Peeklo samples thumbnails locally, including for older screenshots. The Details card shows up to five leading color families.
+Use the palette in Search to filter by a prominent color in the original image. For example, **color:orange invoice** requires orange pixels and a match for invoice. Plain **orange** also matches the word in text and names. Peeklo samples thumbnails locally, including for older screenshots. The Details card shows up to five leading color families.
 
 New captures record the method. When available, Peeklo also records the app active at capture start and the display used for a region capture. The active app can differ from the window in the selected region. Privacy Mode omits both names for new captures. These details are stored in the library and included in backups. Screenshot files and their metadata live in `~/Library/Application Support/Peeklo/Screenshots`.
 
@@ -64,7 +85,7 @@ Choose a swatch in **Background Color** or **Markup Color** to apply it immediat
 - **OCR.** Choose **Extract Text** in the sidebar. Recognition reads the original screenshot, including text beneath redactions. Select recognized lines on the image. Copy the text or review and edit a table or receipt CSV before copying or saving it. Recognition and extraction run on your Mac.
 - **Redaction review.** In Settings, choose **Require redactions before copying or saving** to keep new captures off the clipboard and require manual masks on each source image before export.
 
-Layouts, presets, and copies of custom backgrounds are stored locally in `~/Library/Application Support/Peeklo/Layouts`. The bundled abstract wallpapers are Prism, Veil, and Ember.
+Layouts, presets, and copies of custom backgrounds are stored locally in `~/Library/Application Support/Peeklo/Layouts`. The bundled abstract wallpapers are Apricot, Prism, Veil and Ember.
 
 ## Gmail
 

@@ -188,7 +188,7 @@ struct GalleryView: View {
                 GallerySearchBar(query: $library.query, focus: searchFocus,
                                  indexing: library.indexing, results: shots.count)
                     .frame(width: WindowToolbarLayout.searchWidth(for: width))
-                    .padding(.bottom, 22)
+                    .padding(.bottom, inset)
                     .disabled(library.preview != nil)
             }
             .padding(.top, WindowToolbarLayout.topInset)
@@ -206,20 +206,19 @@ struct GalleryView: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if !folders.isEmpty {
                         folderStrip(folders, counts: counts, inset: inset)
-                            .padding(.bottom, 14)
                     }
                     if library.showsFolderTiles && !shots.isEmpty {
                         sectionTitle("Most Recent", inset: inset)
-                            .padding(.bottom, 13)
+                            .padding(.bottom, 10)
                     }
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: tileWidth), spacing: 26)], spacing: 29) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: tileWidth), spacing: inset)], spacing: inset) {
                         ForEach(shots) { shot in
                             screenshotTile(shot)
                         }
                     }
                     .padding(.horizontal, inset)
                 }
-                .padding(.top, 28)
+                .padding(.top, inset)
                 .padding(.bottom, 104)
                 .frame(minHeight: viewport.size.height, alignment: .top)
                 .background {
@@ -265,7 +264,7 @@ struct GalleryView: View {
         return VStack(alignment: .leading, spacing: 0) {
             sectionTitle("Folders", inset: inset)
             ScrollView(.horizontal) {
-                LazyHStack(spacing: 16) {
+                LazyHStack(spacing: inset) {
                     ForEach(folders, id: \.self) { folder in
                         GalleryFolderTile(name: library.folderName(for: folder), count: counts[folder] ?? 0,
                                           open: { browseFolder(folder) }, move: { ids in
@@ -287,9 +286,9 @@ struct GalleryView: View {
                 }
                 .padding(.horizontal, inset)
                 .padding(.top, 10)
-                .padding(.bottom, 17)
+                .padding(.bottom, inset)
             }
-            .frame(height: tileWidth / 1.22 + 27)
+            .frame(height: tileWidth / 1.22 + 10 + inset)
             .scrollIndicators(library.preview == nil ? .automatic : .never)
             .accessibilityLabel("Folders")
         }
@@ -369,7 +368,7 @@ struct GalleryView: View {
                     .accessibilityHidden(true)
             } else {
                 PeekloMascot(blink: true).frame(width: 82, height: 82)
-                    .shadow(color: PeekloPalette.slate.opacity(0.22), radius: 12, y: 6)
+                    .shadow(color: PeekloPalette.tangerine.opacity(0.22), radius: 12, y: 6)
             }
             Text(title)
                 .peekloTitle(size: 22)
@@ -726,8 +725,12 @@ private struct GalleryTile: View {
                             .accessibilityHidden(true)
                     }
                 }
-                .shadow(color: .black.opacity(hovered ? 0.20 : 0.14), radius: hovered ? 19 : 14, x: 0, y: hovered ? 10 : 6)
-                .shadow(color: .black.opacity(0.09), radius: 4, x: 0, y: 2)
+                .shadow(color: .black.opacity(hovered ? 0.14 : 0.085), radius: hovered ? 13 : 9, x: 0, y: hovered ? 6 : 3)
+                .background {
+                    tileShape.fill(.black.opacity(0.01))
+                        .overlay(tileShape.stroke(.black.opacity(0.17), lineWidth: 1))
+                        .blur(radius: 0.55)
+                }
                 .rotationEffect(.degrees(hovered && !grouping && !selected && !reduceMotion ? 3.2 : 0))
                 .offset(y: (grouping || hovered && !selected) && !reduceMotion ? -3 : 0)
                 .contentShape(tileShape)
