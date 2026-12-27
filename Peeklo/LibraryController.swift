@@ -65,7 +65,6 @@ final class LibraryController: ObservableObject {
     private var pendingIndex: [UUID] = []
     @Published private(set) var indexing = false
     var layouts: LayoutStore { LayoutStore(root: files.root.deletingLastPathComponent().appendingPathComponent("Layouts", isDirectory: true)) }
-    let gmail = GmailConnection()
     @Published private(set) var shots: [Shot] = [] {
         didSet {
             rememberFolders()
@@ -336,22 +335,10 @@ final class LibraryController: ObservableObject {
         return moved
     }
 
-    func saveMarkup(_ marks: [ImageMark], for id: UUID) -> Bool {
-        guard var shot = shots.first(where: { $0.id == id }) else { return false }
-        shot.markup = marks
-        return persist(shot)
-    }
-
     func saveSourceEdits(_ marks: [ImageMark], crop: CGRect?, for id: UUID) -> Bool {
         guard var shot = shots.first(where: { $0.id == id }) else { return false }
         shot.markup = marks
         shot.crop = crop
-        return persist(shot)
-    }
-
-    func saveBugDraft(_ draft: BugDraft, for id: UUID) -> Bool {
-        guard var shot = shots.first(where: { $0.id == id }) else { return false }
-        shot.bugDraft = draft
         return persist(shot)
     }
 

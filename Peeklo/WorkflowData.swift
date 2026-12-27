@@ -83,11 +83,6 @@ struct BugDraft: Codable, Equatable, Sendable {
     var observed = ""
     var expected = ""
     var steps = ""
-
-    var markdown: String {
-        let heading = title.split(whereSeparator: \.isNewline).joined(separator: " ")
-        return "# \(heading.isEmpty ? "Bug report" : heading)\n\n## Observed\n\(observed)\n\n## Expected\n\(expected)\n\n## Steps to reproduce\n\(steps)\n"
-    }
 }
 
 enum ScreenshotCSV {
@@ -168,10 +163,6 @@ enum ScreenshotCSV {
 }
 
 enum ScreenshotLink {
-    static func open(_ id: UUID) -> URL {
-        URL(string: "peeklo://screenshot/\(id.uuidString)")!
-    }
-
     static func id(from url: URL) -> UUID? {
         guard url.scheme?.lowercased() == "peeklo", url.host?.lowercased() == "screenshot", url.pathComponents.count == 2 else { return nil }
         return UUID(uuidString: url.lastPathComponent)

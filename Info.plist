@@ -13,7 +13,7 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.12.1</string>
+	<string>0.12.2</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -26,17 +26,13 @@
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>52</string>
+	<string>53</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>26.0</string>
-	<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
-	<string>Peeklo adds the event you review and approve from your screenshot.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
-	<key>NSRemindersFullAccessUsageDescription</key>
-	<string>Peeklo adds the reminder you review and approve for a screenshot.</string>
 	<key>UTExportedTypeDeclarations</key>
 	<array>
 		<dict>

@@ -5,7 +5,7 @@
 dist/
 .env
 .env.*
-GmailDesktopOAuth.json
+*OAuth*.json
 *.p12
 *.p8
 *.mobileprovision

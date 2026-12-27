@@ -17,6 +17,11 @@ struct BackupChecks {
         let image = URL(fileURLWithPath: "PeekloAvatar.png")
         var shot = try shots.add(from: image, title: "Original", captured: true,
                                  context: .init(method: "Region", activeApp: "Safari", display: "Studio Display"))
+        // Legacy metadata must survive an edit and a backup without affecting search.
+        shot.calendar = CalendarSuggestion(title: "Old event", start: "", end: "", location: "")
+        shot.email = EmailSuggestion(subject: "Old subject", body: "Old body")
+        shot.bugDraft = BugDraft(title: "LegacyReport")
+        precondition(shot.match(["LegacyReport"], folder: "Work") == nil)
         precondition(shot.needsTextIndex)
         let bitmap = CGContext(data: nil, width: 100, height: 20, bitsPerComponent: 8, bytesPerRow: 400,
                                space: CGColorSpace(name: CGColorSpace.sRGB)!,

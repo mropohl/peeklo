@@ -68,6 +68,7 @@ struct Shot: Codable, Identifiable, Equatable {
     var title: String
     var category: String
     var recognizedText = ""
+    // Preserve metadata written by older versions when editing or backing up a shot.
     var summary = ""
     var draft = ""
     var analyzed = false
@@ -97,7 +98,7 @@ struct Shot: Codable, Identifiable, Equatable {
 
     func match(_ terms: [String], folder: String) -> Match? {
         guard !terms.isEmpty else { return .metadata }
-        let metadata = [title, folder, (tags ?? []).joined(separator: " "), bugDraft?.markdown ?? "",
+        let metadata = [title, folder, (tags ?? []).joined(separator: " "),
                         captureContext?.activeApp ?? "", captureContext?.display ?? "",
                         captureContext?.method ?? (wasImported == true ? "Import" : ""),
                         capturedAt.formatted(date: .long, time: .omitted),

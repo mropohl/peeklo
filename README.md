@@ -4,12 +4,12 @@
 
 Capture a region, find it later by text or color, and share an edited PNG. Peeklo is a free, open-source native Mac app. Your library stays on your Mac.
 
-**[Download Peeklo 0.12.1](https://github.com/mropohl/peeklo/releases/download/v0.12.1/Peeklo-0.12.1-macOS-Apple-silicon.zip)** · [Watch the 40-second walkthrough](https://mropohl.github.io/peeklo/assets/peeklo-demo.mp4) · [Website](https://mropohl.github.io/peeklo/) · [Release notes and checksum](https://github.com/mropohl/peeklo/releases/tag/v0.12.1)
+**[Download Peeklo 0.12.2](https://github.com/mropohl/peeklo/releases/download/v0.12.2/Peeklo-0.12.2-macOS-Apple-silicon.zip)** · [Watch the 40-second walkthrough](https://mropohl.github.io/peeklo/assets/peeklo-demo.mp4) · [Website](https://mropohl.github.io/peeklo/) · [Release notes and checksum](https://github.com/mropohl/peeklo/releases/tag/v0.12.2)
 
 Apple silicon · macOS 26 or later · [First launch instructions](#install-or-update) · [Contribute](#contributing) · [MIT License](LICENSE)
 
 > [!IMPORTANT]
-> **First launch on macOS** — Peeklo 0.12.1 isn’t notarized by Apple. Try opening the app first. If macOS can’t verify it and you trust the download, go to **System Settings → Privacy & Security**, scroll down to **Open Anyway** next to Peeklo, then confirm with **Open**. [Apple’s guide](https://support.apple.com/en-us/102445)
+> **First launch on macOS** — Peeklo 0.12.2 isn’t notarized by Apple. Try opening the app first. If macOS can’t verify it and you trust the download, go to **System Settings → Privacy & Security**, scroll down to **Open Anyway** next to Peeklo, then confirm with **Open**. [Apple’s guide](https://support.apple.com/en-us/102445)
 
 ![Peeklo gallery with folders, edited screenshots and a floating search field](docs/assets/gallery.png)
 
@@ -23,6 +23,8 @@ Apple silicon · macOS 26 or later · [First launch instructions](#install-or-up
 | Markup | Layout |
 | --- | --- |
 | ![An arrow points to Friday’s peak on a chart](docs/assets/markup.png) | ![Launch notes framed by the Apricot wallpaper](docs/assets/layout.png) |
+
+**New in 0.12.2** — Peeklo no longer includes account sign-in or mail integration. No account is needed.
 
 **New in 0.12.1** — The icon, onboarding and controls share a warm palette. Gallery thumbnails have tighter spacing, softer shadows and a subtle edge. Choose **Apricot** in Background to use the same gradient in your exports.
 
@@ -70,7 +72,7 @@ Open **Peeklo → Settings → Data & Backup → Manage** to see storage usage o
 2. Transfer the file to the new Mac. Open the same settings and choose **Import Library**. Only import backups you trust.
 3. **Merge** adds missing screenshots and presets by ID, keeping local edits, folder labels and preferences. **Replace** restores the backup’s library, folder names, redaction preference, capture shortcut and paste dismissal preference. Peeklo checks the archive before switching libraries and moves the old library to Trash after replacement.
 
-Layouts, custom backgrounds, editable markup and empty folders travel with the library. Reconnect Gmail and grant system permissions on the new Mac. Shortcut availability depends on macOS settings.
+Layouts, custom backgrounds, editable markup and empty folders travel with the library. Grant system permissions on the new Mac. Shortcut availability depends on macOS settings.
 
 For daily backups, choose a private folder such as a folder in iCloud Drive. Peeklo starts a backup immediately and checks at launch and every 15 minutes while running. Once 24 hours have passed, it rotates through three files per installation. Use the modification date to identify the latest copy. Turning this off or changing folders leaves existing files in place. The destination stays local to this Mac. Changes between Macs require another export and import.
 
@@ -89,22 +91,6 @@ Choose a swatch in **Background Color** or **Markup Color** to apply it immediat
 - **Redaction review.** In Settings, choose **Require redactions before copying or saving** to keep new captures off the clipboard and require manual masks on each source image before export.
 
 Layouts, presets, and copies of custom backgrounds are stored locally in `~/Library/Application Support/Peeklo/Layouts`. The bundled abstract wallpapers are Apricot, Prism, Veil and Ember.
-
-## Gmail
-
-In a build configured for Gmail, manage your connection through **Settings → Manage Gmail**. The app stores the account’s refresh token in your Mac’s Keychain.
-
-### Configure a release for Google sign-in
-
-The app publisher supplies a Google OAuth client at build time. Create a Google Cloud project for Peeklo, [enable Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com), configure the consent screen, and register an OAuth client of type **Desktop app**. Add the intended test users while the app is in Testing. Public distribution with Gmail’s restricted compose scope requires [Google OAuth verification](https://developers.google.com/workspace/gmail/api/auth/scopes). A testing grant for an external app may expire after seven days.
-
-Build with the downloaded desktop client configuration as a local file outside the source tree.
-
-```sh
-PEEKLO_GMAIL_OAUTH_CLIENT=/absolute/path/to/desktop-client.json ./build-app.sh
-```
-
-The file is packaged with the app. On fresh installs, Gmail appears when the app includes a configured client.
 
 ## Contributing
 
@@ -144,7 +130,7 @@ By default, the script produces an ad hoc signed app for local testing. Move it 
    PEEKLO_NOTARY_PROFILE=peeklo-notary ./build-app.sh
    ```
 
-   The script prints the path to the notarized ZIP and its SHA-256 checksum. The free direct-download build works with the local library and editing tools on a fresh install. Leave `PEEKLO_GMAIL_OAUTH_CLIENT` unset for the initial release unless your Google OAuth client is approved for public use.
+   The script prints the path to the notarized ZIP and its SHA-256 checksum. The free direct-download build works with the local library and editing tools on a fresh install.
 
 4. Download the ZIP onto a Mac with a fresh user account. Move Peeklo into Applications, open it through Finder, and try setup, capture, Markup, Layout, and PNG export. Test an update over the previous signed build with an existing library.
 5. Host the verified ZIP on a public HTTPS download page or GitHub Release. Include the version, macOS 26 minimum, supported architecture, and a short privacy note that explains local storage and on-device text recognition.

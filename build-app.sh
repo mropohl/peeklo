@@ -14,16 +14,6 @@ if [[ -n "$notary_profile" && -z "$sign_identity" ]]; then
   exit 1
 fi
 
-oauth_config="${PEEKLO_GMAIL_OAUTH_CLIENT:-}"
-if [[ -n "$oauth_config" ]]; then
-  if [[ ! -f "$oauth_config" ]] ||
-     [[ "$(/usr/bin/plutil -extract installed.client_id raw -o - -- "$oauth_config" 2>/dev/null)" != *.apps.googleusercontent.com ]] ||
-     [[ -z "$(/usr/bin/plutil -extract installed.client_secret raw -o - -- "$oauth_config" 2>/dev/null)" ]]; then
-    printf '%s\n' 'Use a valid Google Desktop app OAuth JSON for PEEKLO_GMAIL_OAUTH_CLIENT.' >&2
-    exit 1
-  fi
-fi
-
 swift build --configuration release
 binary_dir="$(swift build --configuration release --show-bin-path)"
 mkdir -p dist
@@ -41,9 +31,6 @@ install -m 644 Wallpapers/*.jpg "$bundle/Contents/Resources/Wallpapers/"
 if [[ -f AppIcon.icns ]]; then
   install -m 644 AppIcon.icns "$bundle/Contents/Resources/AppIcon.icns"
   /usr/libexec/PlistBuddy -c 'Add :CFBundleIconFile string AppIcon' "$bundle/Contents/Info.plist"
-fi
-if [[ -n "$oauth_config" ]]; then
-  install -m 644 "$oauth_config" "$bundle/Contents/Resources/GmailDesktopOAuth.json"
 fi
 if [[ -n "$sign_identity" ]]; then
   codesign --force --timestamp --options runtime --sign "$sign_identity" "$bundle"

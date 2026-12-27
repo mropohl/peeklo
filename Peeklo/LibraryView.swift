@@ -782,7 +782,6 @@ private struct SetupView: View {
     @ObservedObject var library: LibraryController
     let captureSetup: () -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var showGmail = false
     @State private var showBackup = false
     @AppStorage("windowTransparency") private var transparency = WindowGlass.defaultTransparency
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -823,14 +822,6 @@ private struct SetupView: View {
                         .frame(width: 40, alignment: .trailing)
                 }
             }
-            if library.gmail.hasClient {
-                Divider()
-                HStack {
-                    Label("Gmail", systemImage: "envelope").font(.system(size: 12, weight: .medium))
-                    Spacer()
-                    Button("Manage Gmail…") { showGmail = true }.buttonStyle(.glass)
-                }
-            }
             Divider()
             HStack {
                 Label("Data & Backup", systemImage: "externaldrive.badge.timemachine").font(.system(size: 12, weight: .medium))
@@ -841,7 +832,6 @@ private struct SetupView: View {
         .padding(25)
         .frame(width: 500)
         .sheet(isPresented: $showBackup) { BackupSettings(library: library) }
-        .sheet(isPresented: $showGmail) { GmailSettings(gmail: library.gmail) }
     }
 
 }
